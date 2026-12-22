@@ -1,5 +1,4 @@
 This doc comes from reverse engineering PS App. Only relevant parts are present.
-`npsso` is never used, we use `access_token` and `refresh_token`.
 
 ## Authentication
 
@@ -35,6 +34,7 @@ duid=<device_unique_id_hex>
 ```json
 {
   "X-Requested-With": "com.scee.psxandroid"
+  "Cookie": "npsso=<npsso>"
 }
 ```
 
