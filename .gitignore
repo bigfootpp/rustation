@@ -1,2 +1,7 @@
 apk/
 decompiled_src/
+
+
+# Added by cargo
+
+/target
