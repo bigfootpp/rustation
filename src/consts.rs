@@ -1,3 +1,5 @@
+use std::{path::PathBuf, sync::LazyLock};
+
 pub const AUTHORIZE_URL: &str = "https://ca.account.sony.com/api/authz/v3/oauth/authorize";
 pub const TOKEN_URL: &str = "https://ca.account.sony.com/api/authz/v3/oauth/token";
 
@@ -9,3 +11,10 @@ pub const DUID: &str = "00000007000801a800000000000000986422fbf0fd5dbf3a20202053
 pub const OAUTH_USER_AGENT: &str = "com.sony.snei.np.android.sso.share.oauth.versa.USER_AGENT";
 pub const BASIC_AUTH: &str =
     "Basic MDk1MTUxNTktNzIzNy00MzcwLTliNDAtMzgwNmU2N2MwODkxOnVjUGprYTV0bnRCMktxc1A=";
+
+pub const DATA_LOCAL_DIRS_PATH: LazyLock<PathBuf> = LazyLock::new(|| {
+    dirs::data_local_dir()
+        .expect("Could not find local data directory")
+        .join("rustation")
+        .join("auth.json")
+});
