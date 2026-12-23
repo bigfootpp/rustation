@@ -32,6 +32,7 @@ struct RawTokenResult {
     refresh_token_expires_in: u64,
 }
 
+// For code and cid
 #[derive(Serialize)]
 struct AuthQuery<'a> {
     #[serde(rename = "traceId")]
@@ -84,6 +85,7 @@ impl<'a> AuthQuery<'a> {
     }
 }
 
+// For tokens
 #[derive(Serialize)]
 struct TokenForm<'a> {
     grant_type: &'static str,
@@ -219,14 +221,31 @@ pub async fn token_from_refresh(refresh_token: &str) -> Result<TokenResult> {
 pub struct Authenticator {
     refresh_token: Token,
     access_token: Token,
+    client: Client,
 }
 
 impl Authenticator {
+    // pub fn new(refresh_token: Token, access_token: Token, client: Client) -> Authenticator {
+    //     Authenticator {
+    //         refresh_token: refresh_token,
+    //         access_token: access_token,
+    //         client: client,
+    //     }
+    // }
     pub async fn from_npsso(npsso: &str) -> Result<Self> {
         let result = token_from_npsso(npsso).await?;
         Ok(Self {
             refresh_token: result.refresh_token,
             access_token: result.access_token,
+            client: Client::builder().build()?,
+        })
+    }
+    pub async fn from_refresh(refresh_token: &str) -> Result<Self> {
+        let result = token_from_refresh(refresh_token).await?;
+        Ok(Self {
+            refresh_token: result.refresh_token,
+            access_token: result.access_token,
+            client: Client::builder().build()?,
         })
     }
     pub fn get_refresh_token(&self) -> &Token {
@@ -235,4 +254,6 @@ impl Authenticator {
     pub fn get_access_token(&self) -> &Token {
         &self.access_token
     }
+
+    // pub fn get(&self, url: &str) {}
 }
