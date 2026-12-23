@@ -158,7 +158,7 @@ fn extract_code_and_cid(location: &str) -> Result<AuthResult> {
     }
 
     Ok(AuthResult {
-        code: code.context("Missing 'code' in redirect location (expired or invalid npsso?)")?,
+        code: code.context("Missing 'code' in redirect location (expired or invalid npsso)")?,
         cid: cid.context("Missing 'cid' in redirect location")?,
     })
 }
