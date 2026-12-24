@@ -15,7 +15,7 @@
   "x-psn-span-id": <random_16_hex_chars>,
   "x-psn-trace-id": <random_16_hex_chars>,
   "x-psn-app-ver": "PlayStationApp-Android/26.11.2",
-  "authorization": f"Bearer {token}",
+  "authorization": "Bearer <access_token>",
   "accept-language": "en-US",
   "content-type": "application/json",
 }
