@@ -25,6 +25,6 @@
 **Body:**
 ```json
 {
- "parties": []
+  "parties": []
 }
 ```
