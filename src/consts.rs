@@ -9,6 +9,8 @@ pub const SCOPE: &str = "psn:mobile.v2.core psn:clientapp";
 pub const DUID: &str = "00000007000801a800000000000000986422fbf0fd5dbf3a20202053616d73756e673a2020534d2d413532384200000000000000000000000000000000";
 
 pub const OAUTH_USER_AGENT: &str = "com.sony.snei.np.android.sso.share.oauth.versa.USER_AGENT";
+pub const BASIC_USER_AGENT: &str = "okhttp/4.12.0";
+pub const APP_VER: &str = "PlayStationApp-Android/26.11.2";
 pub const BASIC_AUTH: &str =
     "Basic MDk1MTUxNTktNzIzNy00MzcwLTliNDAtMzgwNmU2N2MwODkxOnVjUGprYTV0bnRCMktxc1A=";
 
