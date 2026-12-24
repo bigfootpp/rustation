@@ -1,12 +1,16 @@
 mod authenticator;
 mod consts;
+mod storage;
 mod utils;
-
-use std::io::Bytes;
 
 use anyhow::Result;
 use authenticator::Authenticator;
 use clap::{Args, Parser, Subcommand};
+
+use crate::{
+    consts::DATA_PATH,
+    storage::{AuthData, Storage},
+};
 
 #[derive(Parser)]
 #[command(version, about = "Playstation client in rust")]
@@ -25,15 +29,15 @@ enum Commands {
 
 #[derive(Subcommand)]
 enum AuthCommands {
-    Login {
+    Connect {
         #[command(flatten)]
-        source: LoginSource,
+        source: ConnectSource,
     },
 }
 
 #[derive(Args)]
 #[group(required = true, multiple = false)]
-struct LoginSource {
+struct ConnectSource {
     #[arg(long)]
     npsso: Option<String>,
     #[arg(long)]
@@ -46,13 +50,21 @@ async fn main() -> Result<()> {
 
     match cli.commands {
         Commands::Auth { actions } => match actions {
-            AuthCommands::Login { source } => {
+            AuthCommands::Connect { source } => {
+                let storage = Storage::new(DATA_PATH.join("auth.json"));
+                let mut auth_opt = None;
                 if let Some(npsso) = source.npsso {
-                    let auth = Authenticator::from_npsso(&npsso).await?;
-                    println!("--- refresh token:\n{}", auth.get_refresh_token().token)
+                    auth_opt = Some(Authenticator::from_npsso(&npsso).await?);
                 } else if let Some(refresh_token) = source.refresh {
-                    let auth = Authenticator::from_refresh(&refresh_token).await?;
-                    println!("--- access token:\n{}", auth.get_access_token().token)
+                    auth_opt = Some(Authenticator::from_refresh(&refresh_token).await?);
+                }
+
+                if let Some(auth) = auth_opt {
+                    storage.save(&AuthData {
+                        refresh: auth.get_refresh_token().clone(),
+                        access: auth.get_access_token().clone(),
+                    })?;
+                    println!("Credentials save successfully");
                 }
             }
         },

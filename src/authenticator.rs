@@ -7,13 +7,13 @@ use anyhow::{Context, Result};
 use crate::consts::*;
 use crate::utils::{self, random_hex};
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct Token {
     pub token: String,
     pub expires_at: u64,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Serialize, Deserialize, Clone)]
 pub struct TokenResult {
     pub access_token: Token,
     pub refresh_token: Token,

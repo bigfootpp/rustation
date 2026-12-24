@@ -12,9 +12,8 @@ pub const OAUTH_USER_AGENT: &str = "com.sony.snei.np.android.sso.share.oauth.ver
 pub const BASIC_AUTH: &str =
     "Basic MDk1MTUxNTktNzIzNy00MzcwLTliNDAtMzgwNmU2N2MwODkxOnVjUGprYTV0bnRCMktxc1A=";
 
-pub const DATA_LOCAL_DIRS_PATH: LazyLock<PathBuf> = LazyLock::new(|| {
+pub const DATA_PATH: LazyLock<PathBuf> = LazyLock::new(|| {
     dirs::data_local_dir()
         .expect("Could not find local data directory")
         .join("rustation")
-        .join("auth.json")
 });
