@@ -1,15 +1,8 @@
 use std::{fs, path::PathBuf};
 
 use anyhow::Result;
-use serde::{Deserialize, Serialize};
 
-use crate::authenticator::Token;
-
-#[derive(Debug, Deserialize, Serialize)]
-pub struct AuthData {
-    pub refresh: Token,
-    pub access: Token,
-}
+use crate::models::TokensPairs;
 
 pub struct Storage {
     path: PathBuf,
@@ -19,7 +12,7 @@ impl Storage {
     pub fn new(file: PathBuf) -> Storage {
         Self { path: file }
     }
-    pub fn save(&self, data: &AuthData) -> Result<()> {
+    pub fn save(&self, data: &TokensPairs) -> Result<()> {
         if let Some(parent) = self.path.parent() {
             fs::create_dir_all(parent)?;
         }
@@ -29,9 +22,9 @@ impl Storage {
 
         Ok(())
     }
-    pub fn load(&self) -> Result<AuthData> {
+    pub fn load(&self) -> Result<TokensPairs> {
         let raw_data = fs::read(&self.path)?;
-        let data: AuthData = serde_json::from_slice(&raw_data)?;
+        let data: TokensPairs = serde_json::from_slice(&raw_data)?;
 
         Ok(data)
     }
