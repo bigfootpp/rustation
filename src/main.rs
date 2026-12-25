@@ -1,15 +1,17 @@
 mod api;
-mod authenticator;
 mod consts;
 mod models;
 mod storage;
 mod utils;
 
 use anyhow::{Context, Result};
-use authenticator::Authenticator;
 use clap::{Args, Parser, Subcommand};
 
-use crate::{api::PsnClient, consts::DATA_PATH, storage::Storage};
+use crate::{
+    api::{Authenticator, PsnClient},
+    consts::DATA_PATH,
+    storage::Storage,
+};
 
 #[derive(Parser)]
 #[command(version, about = "Playstation client in rust")]

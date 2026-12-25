@@ -1,8 +1,10 @@
 use anyhow::Result;
 
 use crate::{
-    api::party_models::{PartyList, PartyResponseRaw},
-    authenticator::Authenticator,
+    api::{
+        Authenticator,
+        party_models::{PartyList, PartyResponseRaw},
+    },
     consts::*,
     models::*,
 };
