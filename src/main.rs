@@ -6,6 +6,7 @@ mod utils;
 
 use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
+use tabled::{Table, Tabled};
 
 use crate::{
     api::{Authenticator, PsnClient},
@@ -55,6 +56,18 @@ struct ConnectSource {
     refresh: Option<String>,
 }
 
+#[derive(Tabled)]
+struct PartyRow {
+    #[tabled(rename = "Session ID")]
+    session_id: String,
+    #[tabled(rename = "Owner")]
+    owner: String,
+    #[tabled(rename = "Max members")]
+    max_member: u64,
+    #[tabled(rename = "Members")]
+    members: String,
+}
+
 async fn list_partys(storage: &Storage) -> Result<Vec<Party>> {
     let data = storage
         .load()
@@ -76,6 +89,25 @@ async fn auth_from_source(source: &ConnectSource) -> Result<Authenticator> {
     Ok(auth_opt.unwrap())
 }
 
+fn table_from_partys(partys: &Vec<Party>) -> Table {
+    let rows: Vec<_> = partys
+        .iter()
+        .map(|party| PartyRow {
+            session_id: party.session_id.clone(),
+            owner: party.owner.get_name(),
+            max_member: party.max_member,
+            members: party
+                .members
+                .iter()
+                .map(|member| member.get_name())
+                .collect::<Vec<_>>()
+                .join(" - "),
+        })
+        .collect();
+
+    Table::new(rows)
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -93,9 +125,9 @@ async fn main() -> Result<()> {
         Commands::Party { actions } => match actions {
             PartyCommands::List => {
                 let partys = list_partys(&storage).await?;
+                let rows = table_from_partys(&partys);
 
-                println!("Active partys:");
-                println!("{:?}", partys);
+                println!("{}", rows);
             }
         },
     }

@@ -16,6 +16,21 @@ pub enum Member {
     Anonymous,
 }
 
+impl Member {
+    pub fn get_name(&self) -> String {
+        if let Self::Known {
+            account_id: _,
+            online_id,
+            platform: _,
+        } = self
+        {
+            online_id.clone()
+        } else {
+            "anon".to_string()
+        }
+    }
+}
+
 impl From<MemberRaw> for Member {
     fn from(value: MemberRaw) -> Self {
         if value.account_id == "0" {
