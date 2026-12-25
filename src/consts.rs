@@ -3,6 +3,9 @@ use std::{path::PathBuf, sync::LazyLock};
 pub const AUTHORIZE_URL: &str = "https://ca.account.sony.com/api/authz/v3/oauth/authorize";
 pub const TOKEN_URL: &str = "https://ca.account.sony.com/api/authz/v3/oauth/token";
 
+pub const LIST_PARTY_URL: &str =
+    "https://m.np.playstation.com/api/sessionManager/v2/sys/gameBase/parties/bulkGet";
+
 pub const CLIENT_ID: &str = "09515159-7237-4370-9b40-3806e67c0891";
 pub const REDIRECT_URI: &str = "com.scee.psxandroid.scecompcall://redirect";
 pub const SCOPE: &str = "psn:mobile.v2.core psn:clientapp";

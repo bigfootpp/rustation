@@ -1,3 +1,4 @@
+mod api;
 mod authenticator;
 mod consts;
 mod models;
@@ -8,7 +9,7 @@ use anyhow::{Context, Result};
 use authenticator::Authenticator;
 use clap::{Args, Parser, Subcommand};
 
-use crate::{consts::DATA_PATH, storage::Storage};
+use crate::{api::PsnClient, consts::DATA_PATH, storage::Storage};
 
 #[derive(Parser)]
 #[command(version, about = "Playstation client in rust")]
@@ -67,7 +68,7 @@ async fn main() -> Result<()> {
                 }
 
                 if let Some(auth) = auth_opt {
-                    storage.save(auth.get_pairs())?;
+                    storage.save(&auth.get_pairs().await)?;
                     println!("Credentials save successfully");
                 }
             }
@@ -77,8 +78,12 @@ async fn main() -> Result<()> {
                 let data = storage
                     .load()
                     .context("Credentials file missing (not connected?)")?;
-                let mut auth = Authenticator::from_tokens(data)?;
+                let auth = Authenticator::from_tokens(data)?;
+                let client = PsnClient::new(auth);
+                let response = client.list_partys().await?;
+
                 println!("Active partys:");
+                println!("{:?}", response);
             }
         },
     }

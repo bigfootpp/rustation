@@ -1,13 +1,5 @@
-use serde::{Deserialize, Serialize};
+pub mod auth;
+pub mod party;
 
-#[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct Token {
-    pub token: String,
-    pub expires_at: u64,
-}
-
-#[derive(Debug, Serialize, Deserialize, Clone)]
-pub struct TokensPairs {
-    pub access_token: Token,
-    pub refresh_token: Token,
-}
+pub use auth::*;
+pub use party::*;

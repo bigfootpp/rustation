@@ -1,6 +1,7 @@
 use reqwest::RequestBuilder;
 use reqwest::{Client, redirect::Policy};
 use serde::{Deserialize, Serialize};
+use tokio::sync::RwLock;
 use url::Url;
 
 use uuid::Uuid;
@@ -9,7 +10,7 @@ use anyhow::{Context, Result};
 
 use crate::consts::*;
 use crate::models::{Token, TokensPairs};
-use crate::utils::{self, now_secs, random_hex};
+use crate::utils::{self, random_hex};
 
 struct AuthResult {
     pub code: String,
@@ -223,7 +224,7 @@ fn add_common_headers(request: RequestBuilder, access_token: &str) -> RequestBui
 }
 
 pub struct Authenticator {
-    tokens: TokensPairs,
+    tokens: RwLock<TokensPairs>,
     client: Client,
 }
 
@@ -237,50 +238,58 @@ impl Authenticator {
     // }
     pub fn from_tokens(tokens: TokensPairs) -> Result<Self> {
         Ok(Self {
-            tokens: tokens,
+            tokens: RwLock::new(tokens),
             client: Client::builder().build()?,
         })
     }
     pub async fn from_npsso(npsso: &str) -> Result<Self> {
         let result = token_from_npsso(npsso).await?;
         Ok(Self {
-            tokens: result,
+            tokens: RwLock::new(result),
             client: Client::builder().build()?,
         })
     }
     pub async fn from_refresh(refresh_token: &str) -> Result<Self> {
         let result = token_from_refresh(refresh_token).await?;
         Ok(Self {
-            tokens: result,
+            tokens: RwLock::new(result),
             client: Client::builder().build()?,
         })
     }
-    pub fn get_pairs(&self) -> &TokensPairs {
-        &self.tokens
+    pub async fn get_pairs(&self) -> TokensPairs {
+        self.tokens.read().await.clone()
     }
 
-    pub async fn ensure_valid_access_token(&mut self) -> Result<()> {
-        if now_secs() >= self.tokens.access_token.expires_at {
-            let result = token_from_refresh(&self.tokens.access_token.token).await?;
-            self.tokens.access_token = result.access_token;
-            self.tokens.refresh_token = result.refresh_token;
+    pub async fn ensure_valid_access_token(&self) -> Result<()> {
+        {
+            if !self.tokens.read().await.access_token.is_expired() {
+                return Ok(());
+            }
         }
+
+        let mut tokens = self.tokens.write().await;
+        if self.tokens.read().await.access_token.is_expired() {
+            let result = token_from_refresh(&tokens.access_token.token).await?;
+            (*tokens).access_token = result.access_token;
+            (*tokens).refresh_token = result.refresh_token;
+        }
+
         Ok(())
     }
 
     #[allow(dead_code)]
-    pub async fn get(&mut self, url: &str) -> Result<RequestBuilder> {
+    pub async fn get(&self, url: &str) -> Result<RequestBuilder> {
         self.ensure_valid_access_token().await?;
         Ok(add_common_headers(
             self.client.get(url),
-            &self.tokens.access_token.token,
+            &self.tokens.read().await.access_token.token,
         ))
     }
-    pub async fn post(&mut self, url: &str) -> Result<RequestBuilder> {
+    pub async fn post(&self, url: &str) -> Result<RequestBuilder> {
         self.ensure_valid_access_token().await?;
         Ok(add_common_headers(
             self.client.post(url),
-            &self.tokens.access_token.token,
+            &self.tokens.read().await.access_token.token,
         ))
     }
 }
