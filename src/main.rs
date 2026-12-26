@@ -4,8 +4,14 @@ mod models;
 mod storage;
 mod utils;
 
+use std::time::Duration;
+
 use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
+use cpal::{
+    SampleFormat,
+    traits::{DeviceTrait, HostTrait, StreamTrait},
+};
 use tabled::{Table, Tabled};
 
 use crate::{
@@ -45,6 +51,7 @@ enum AuthCommands {
 #[derive(Subcommand)]
 enum PartyCommands {
     List,
+    Join { session_id: String },
 }
 
 #[derive(Args)]
@@ -89,6 +96,67 @@ async fn auth_from_source(source: &ConnectSource) -> Result<Authenticator> {
     Ok(auth_opt.unwrap())
 }
 
+#[allow(dead_code)]
+async fn get_stream() -> Result<()> {
+    let host = cpal::default_host();
+    let device = host
+        .default_input_device()
+        .context("Default device not found")?;
+    println!("Using {}", device);
+
+    let config = device.default_input_config()?;
+    println!(
+        "Config : {} Hz, {} canal(aux), format {:?}",
+        config.sample_rate(),
+        config.channels(),
+        config.sample_format()
+    );
+
+    let err_fn = |err| eprintln!("Erreur audio : {err}");
+
+    let stream = match config.sample_format() {
+        SampleFormat::F32 => device.build_input_stream(
+            config.into(),
+            move |data: &[f32], _| {
+                // Calcul simple du volume RMS
+                let sum: f32 = data.iter().map(|s| s * s).sum();
+                let rms = (sum / data.len().max(1) as f32).sqrt();
+                if rms > 0.0 {
+                    let bars = (rms * 50.0) as usize;
+                    println!("{}", rms);
+                }
+            },
+            err_fn,
+            None,
+        )?,
+        SampleFormat::I16 => device.build_input_stream(
+            config.into(),
+            move |data: &[i16], _| {
+                let sum: f32 = data
+                    .iter()
+                    .map(|&s| {
+                        let f = s as f32 / i16::MAX as f32;
+                        f * f
+                    })
+                    .sum();
+                let rms = (sum / data.len().max(1) as f32).sqrt();
+                if rms > 0.0 {
+                    let bars = (rms * 50.0) as usize;
+                    println!("{}", rms);
+                }
+            },
+            err_fn,
+            None,
+        )?,
+        other => return Err(anyhow::anyhow!("Format non géré : {other:?}")),
+    };
+
+    println!("Playing");
+    stream.play()?;
+
+    Ok(())
+}
+
 fn table_from_partys(partys: &Vec<Party>) -> Table {
     let rows: Vec<_> = partys
         .iter()
@@ -128,6 +196,9 @@ async fn main() -> Result<()> {
                 let rows = table_from_partys(&partys);
 
                 println!("{}", rows);
+            }
+            PartyCommands::Join { session_id } => {
+                println!("Joining {}", session_id)
             }
         },
     }
