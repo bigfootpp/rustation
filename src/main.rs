@@ -4,8 +4,6 @@ mod models;
 mod storage;
 mod utils;
 
-use std::time::Duration;
-
 use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
 use cpal::{
@@ -15,7 +13,7 @@ use cpal::{
 use tabled::{Table, Tabled};
 
 use crate::{
-    api::{Authenticator, PsnClient},
+    api::{Authenticator, PsnClient, client},
     consts::DATA_PATH,
     models::Party,
     storage::Storage,
@@ -75,15 +73,14 @@ struct PartyRow {
     members: String,
 }
 
-async fn list_partys(storage: &Storage) -> Result<Vec<Party>> {
+fn client_from_storage(storage: &Storage) -> Result<PsnClient> {
     let data = storage
         .load()
         .context("Credentials file missing (not connected?)")?;
     let auth = Authenticator::from_tokens(data)?;
     let client = PsnClient::new(auth);
-    let response = client.list_partys().await?;
 
-    Ok(response)
+    Ok(client)
 }
 
 async fn auth_from_source(source: &ConnectSource) -> Result<Authenticator> {
@@ -192,13 +189,17 @@ async fn main() -> Result<()> {
         },
         Commands::Party { actions } => match actions {
             PartyCommands::List => {
-                let partys = list_partys(&storage).await?;
+                let client = client_from_storage(&storage)?;
+                let partys = client.list_partys().await?;
                 let rows = table_from_partys(&partys);
 
                 println!("{}", rows);
             }
-            PartyCommands::Join { session_id } => {
-                println!("Joining {}", session_id)
+            PartyCommands::Join { session_id: _ } => {
+                let client = client_from_storage(&storage)?;
+                let url = client.get_ws_url().await?;
+
+                println!("Connecting {}", url)
             }
         },
     }

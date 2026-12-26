@@ -268,8 +268,8 @@ impl Authenticator {
         }
 
         let mut tokens = self.tokens.write().await;
-        if self.tokens.read().await.access_token.is_expired() {
-            let result = token_from_refresh(&tokens.access_token.token).await?;
+        if tokens.access_token.is_expired() {
+            let result = token_from_refresh(&tokens.refresh_token.token).await?;
             (*tokens).access_token = result.access_token;
             (*tokens).refresh_token = result.refresh_token;
         }
