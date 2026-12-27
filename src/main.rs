@@ -196,7 +196,7 @@ async fn main() -> Result<()> {
                 println!("Connecting {}", session_id);
                 let mut client = client_from_storage(&storage).await?;
                 client.connect_ws().await?;
-                while let Some(Push::Message(msg)) = client.next().await {
+                while let Ok(Push::Message(msg)) = client.next().await {
                     println!("{}", msg);
                 }
                 println!("Disconnected");

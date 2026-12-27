@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use reqwest_websocket::Upgrade;
 use url::Url;
 
@@ -110,7 +110,7 @@ impl PsnClient {
         Ok(())
     }
 
-    pub async fn next(&self) -> Option<Push> {
-        self.client.as_ref()?.next().await
+    pub async fn next(&self) -> Result<Push> {
+        self.client.as_ref().context("Not connected")?.next().await
     }
 }

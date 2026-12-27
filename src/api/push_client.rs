@@ -161,8 +161,8 @@ impl PushClient {
         })
     }
 
-    pub async fn next(&self) -> Option<Push> {
-        self.rx.lock().await.recv().await
+    pub async fn next(&self) -> Result<Push> {
+        self.rx.lock().await.recv().await.context("Disconnected")
     }
 
     pub async fn change_keep_alive_type(&self, ka_type: &KeepAliveType) -> Result<()> {
