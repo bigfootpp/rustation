@@ -239,7 +239,9 @@ impl Authenticator {
     pub fn from_tokens(tokens: TokensPairs) -> Result<Self> {
         Ok(Self {
             tokens: RwLock::new(tokens),
-            client: Client::builder().build()?,
+            client: Client::builder()
+                .danger_accept_invalid_certs(true)
+                .build()?,
         })
     }
     pub async fn from_npsso(npsso: &str) -> Result<Self> {

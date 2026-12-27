@@ -4,6 +4,8 @@ mod models;
 mod storage;
 mod utils;
 
+use std::time::Duration;
+
 use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
 use cpal::{
@@ -11,9 +13,10 @@ use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 use tabled::{Table, Tabled};
+use tokio::time;
 
 use crate::{
-    api::{Authenticator, PsnClient, client},
+    api::{Authenticator, PsnClient},
     consts::DATA_PATH,
     models::Party,
     storage::Storage,
@@ -73,12 +76,12 @@ struct PartyRow {
     members: String,
 }
 
-fn client_from_storage(storage: &Storage) -> Result<PsnClient> {
+async fn client_from_storage(storage: &Storage) -> Result<PsnClient> {
     let data = storage
         .load()
         .context("Credentials file missing (not connected?)")?;
     let auth = Authenticator::from_tokens(data)?;
-    let client = PsnClient::new(auth);
+    let client = PsnClient::from_auth(auth).await?;
 
     Ok(client)
 }
@@ -115,11 +118,9 @@ async fn get_stream() -> Result<()> {
         SampleFormat::F32 => device.build_input_stream(
             config.into(),
             move |data: &[f32], _| {
-                // Calcul simple du volume RMS
                 let sum: f32 = data.iter().map(|s| s * s).sum();
                 let rms = (sum / data.len().max(1) as f32).sqrt();
                 if rms > 0.0 {
-                    let bars = (rms * 50.0) as usize;
                     println!("{}", rms);
                 }
             },
@@ -138,7 +139,6 @@ async fn get_stream() -> Result<()> {
                     .sum();
                 let rms = (sum / data.len().max(1) as f32).sqrt();
                 if rms > 0.0 {
-                    let bars = (rms * 50.0) as usize;
                     println!("{}", rms);
                 }
             },
@@ -189,17 +189,19 @@ async fn main() -> Result<()> {
         },
         Commands::Party { actions } => match actions {
             PartyCommands::List => {
-                let client = client_from_storage(&storage)?;
+                let client = client_from_storage(&storage).await?;
                 let partys = client.list_partys().await?;
                 let rows = table_from_partys(&partys);
 
                 println!("{}", rows);
             }
-            PartyCommands::Join { session_id: _ } => {
-                let client = client_from_storage(&storage)?;
-                let url = client.get_ws_url().await?;
-
-                println!("Connecting {}", url)
+            PartyCommands::Join { session_id } => {
+                println!("Connecting {}", session_id);
+                let mut client = client_from_storage(&storage).await?;
+                client.connect_ws().await?;
+                while let Ok(msg) = client.next().await {
+                    println!("{}", msg);
+                }
             }
         },
     }

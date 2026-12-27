@@ -5,6 +5,9 @@ pub const TOKEN_URL: &str = "https://ca.account.sony.com/api/authz/v3/oauth/toke
 pub const LIST_PARTY_URL: &str =
     "https://m.np.playstation.com/api/sessionManager/v2/sys/gameBase/parties/bulkGet";
 pub const PUSHCL_URL: &str = "https://mobile-pushcl.np.communication.playstation.net/np/serveraddr?keepAliveStatusType=6&fields=keepAliveStatus&version=3.0";
+pub const MY_ACCOUNT_URL: &str = "https://dms.api.playstation.com/api/v1/devices/accounts/me";
+
+pub const WS_PATH: &str = "/np/pushNotification";
 
 pub const CLIENT_ID: &str = "09515159-7237-4370-9b40-3806e67c0891";
 pub const REDIRECT_URI: &str = "com.scee.psxandroid.scecompcall://redirect";
