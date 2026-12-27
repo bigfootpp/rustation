@@ -4,17 +4,13 @@ mod models;
 mod storage;
 mod utils;
 
-use std::time::Duration;
-
 use anyhow::{Context, Result};
 use clap::{Args, Parser, Subcommand};
 use cpal::{
     SampleFormat,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
-use reqwest_websocket::Message;
 use tabled::{Table, Tabled};
-use tokio::time;
 
 use crate::{
     api::{Authenticator, PsnClient, push_client::Push},
