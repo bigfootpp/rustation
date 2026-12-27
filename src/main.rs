@@ -12,11 +12,12 @@ use cpal::{
     SampleFormat,
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
+use reqwest_websocket::Message;
 use tabled::{Table, Tabled};
 use tokio::time;
 
 use crate::{
-    api::{Authenticator, PsnClient},
+    api::{Authenticator, PsnClient, push_client::Push},
     consts::DATA_PATH,
     models::Party,
     storage::Storage,
@@ -199,9 +200,10 @@ async fn main() -> Result<()> {
                 println!("Connecting {}", session_id);
                 let mut client = client_from_storage(&storage).await?;
                 client.connect_ws().await?;
-                while let Ok(msg) = client.next().await {
+                while let Some(Push::Message(msg)) = client.next().await {
                     println!("{}", msg);
                 }
+                println!("Disconnected");
             }
         },
     }

@@ -1,7 +1,13 @@
-use std::{sync::Arc, time::Duration};
+use std::{
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
 
 use anyhow::{Context, Result};
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{SinkExt, StreamExt, stream::SplitSink};
 use reqwest_websocket::{Message, UpgradeResponse, WebSocket};
 use tokio::{
     sync::{Mutex, mpsc},
@@ -39,8 +45,32 @@ async fn send_hello_message(ws: &mut WebSocket, access: &str, account_id: u64) -
     Ok(())
 }
 
+#[derive(Debug)]
+pub enum Push {
+    Message(String),
+    Disconnect,
+}
+
+pub enum KeepAliveType {
+    Idle,
+    VoiceChat,
+}
+
+impl KeepAliveType {
+    pub fn get_keep_alive_id(&self) -> u64 {
+        match self {
+            Self::Idle => 6,
+            Self::VoiceChat => 3,
+        }
+    }
+}
+
+type WsSink = SplitSink<WebSocket, Message>;
+
 pub struct PushClient {
-    rx: mpsc::Receiver<String>,
+    counter: AtomicU64,
+    wx: Arc<Mutex<WsSink>>,
+    rx: Mutex<mpsc::Receiver<Push>>,
     keep_alive_task: JoinHandle<()>,
     dispatcher_task: JoinHandle<()>,
 }
@@ -60,37 +90,38 @@ impl PushClient {
             let hello_response: HelloResponse = serde_json::from_str(&text)?;
             validate_hello_response(&hello_response)?;
         } else {
-            return Err(anyhow::anyhow!("Wrong hello response format"));
+            return Err(anyhow::anyhow!(
+                "Wrong hello response format, got {:?}",
+                response
+            ));
         }
 
-        let (mut ws_tx, mut ws_rx) = ws.split();
-        let (tx, rx) = mpsc::channel::<String>(100);
+        let (ws_send, mut ws_read) = ws.split();
+        let (sender, receiver) = mpsc::channel::<Push>(100);
+
+        let ws_tx = Arc::new(Mutex::new(ws_send));
+        let ws_tx_ref = ws_tx.clone();
 
         let interval = Arc::new(Mutex::new(interval_duration));
         let interval_ref1 = interval.clone();
 
         let keep_alive_task: JoinHandle<()> = tokio::spawn(async move {
-            let tran_id: u64 = 1;
             loop {
                 let interval_lock = interval.lock().await;
                 let interval_clone = interval_lock.clone();
                 drop(interval_lock);
                 println!("Sleeping {:.3}s", interval_clone.as_secs_f32());
                 time::sleep(interval_clone).await;
-                let message = KeepAliveMessage {
-                    version: "3.0".to_string(),
-                    method: 1007,
-                    tran_id: tran_id.to_string(),
-                    keep_alive_status_type: 6,
-                };
-                let _ = ws_tx
-                    .send(Message::Text(serde_json::to_string(&message).unwrap()))
+                let _ = ws_tx_ref
+                    .lock()
+                    .await
+                    .send(Message::Ping(vec![].into()))
                     .await;
             }
         });
 
         let dispatcher_task: JoinHandle<()> = tokio::spawn(async move {
-            while let Some(message) = ws_rx.next().await {
+            while let Some(message) = ws_read.next().await {
                 match message {
                     Ok(Message::Text(text)) => {
                         if let Ok(response) = serde_json::from_str::<KeepAliveUpdate>(&text) {
@@ -106,10 +137,13 @@ impl PushClient {
                                 .as_secs_f32()
                             )
                         } else {
-                            let _ = tx.send(text).await;
+                            if let Err(_) = sender.send(Push::Message(text)).await {
+                                break;
+                            }
                         }
                     }
                     Ok(Message::Close { code: _, reason: _ }) | Err(_) => {
+                        let _ = sender.send(Push::Disconnect).await;
                         break;
                     }
                     _ => {}
@@ -118,14 +152,34 @@ impl PushClient {
         });
 
         Ok(Self {
-            rx: rx,
+            // 1 cuz of the hello message
+            counter: AtomicU64::new(1),
+            wx: ws_tx,
+            rx: Mutex::new(receiver),
             keep_alive_task: keep_alive_task,
             dispatcher_task: dispatcher_task,
         })
     }
 
-    pub async fn next(&mut self) -> Result<String> {
-        self.rx.recv().await.context("Not connected")
+    pub async fn next(&self) -> Option<Push> {
+        self.rx.lock().await.recv().await
+    }
+
+    pub async fn change_keep_alive_type(&self, ka_type: &KeepAliveType) -> Result<()> {
+        let id = self.counter.fetch_add(1, Ordering::Relaxed);
+        let message = KeepAliveMessage {
+            version: "3.0".to_string(),
+            method: 1007,
+            tran_id: id.to_string(),
+            keep_alive_status_type: ka_type.get_keep_alive_id(),
+        };
+        let _ = self
+            .wx
+            .lock()
+            .await
+            .send(Message::Text(serde_json::to_string(&message).unwrap()))
+            .await?;
+        Ok(())
     }
 }
 

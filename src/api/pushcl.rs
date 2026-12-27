@@ -6,7 +6,7 @@ pub struct KeepAliveMessage {
     pub version: String,
     pub method: i64,
     pub tran_id: String,
-    pub keep_alive_status_type: i64,
+    pub keep_alive_status_type: u64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

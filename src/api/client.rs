@@ -14,7 +14,7 @@ use crate::{
         Authenticator,
         account_models::MyAccountResponse,
         party_models::{PartyList, PartyResponseRaw},
-        push_client::PushClient,
+        push_client::{Push, PushClient},
         pushcl::PushClResponse,
     },
     consts::*,
@@ -110,12 +110,7 @@ impl PsnClient {
         Ok(())
     }
 
-    pub async fn next(&mut self) -> Result<String> {
-        Ok(self
-            .client
-            .as_mut()
-            .context("Not connected")?
-            .next()
-            .await?)
+    pub async fn next(&mut self) -> Option<Push> {
+        self.client.as_mut()?.next().await
     }
 }
