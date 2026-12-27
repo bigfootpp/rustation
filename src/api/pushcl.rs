@@ -40,17 +40,17 @@ pub struct Auth {
 pub struct PushClResponse {
     pub fqdn: String,
     pub keep_alive_status: KeepAliveStatus,
-    pub retry_interval_min: u64,
-    pub retry_interval_max: u64,
+    // pub retry_interval_min: u64,
+    // pub retry_interval_max: u64,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct KeepAliveUpdate {
-    pub version: String,
-    pub method: i64,
-    pub tran_id: String,
-    pub return_code: i64,
+    // pub version: String,
+    // pub method: i64,
+    // pub tran_id: String,
+    // pub return_code: i64,
     pub keep_alive_status: KeepAliveStatus,
 }
 
@@ -58,7 +58,7 @@ pub struct KeepAliveUpdate {
 #[serde(rename_all = "camelCase")]
 pub struct KeepAliveStatus {
     pub client_keep_alive_interval: u64,
-    pub client_keep_alive_timeout: u64,
-    pub server_keep_alive_timeout: u64,
-    pub server_presence_timeout: u64,
+    // pub client_keep_alive_timeout: u64,
+    // pub server_keep_alive_timeout: u64,
+    // pub server_presence_timeout: u64,
 }

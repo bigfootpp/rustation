@@ -13,7 +13,7 @@ use cpal::{
 use tabled::{Table, Tabled};
 
 use crate::{
-    api::{Authenticator, PsnClient, push_client::Push},
+    api::{Authenticator, PsnClient},
     consts::DATA_PATH,
     models::Party,
     storage::Storage,
@@ -196,9 +196,6 @@ async fn main() -> Result<()> {
                 println!("Connecting {}", session_id);
                 let mut client = client_from_storage(&storage).await?;
                 client.connect_ws().await?;
-                while let Ok(Push::Message(msg)) = client.next().await {
-                    println!("{}", msg);
-                }
                 println!("Disconnected");
             }
         },

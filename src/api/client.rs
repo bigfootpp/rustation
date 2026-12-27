@@ -109,8 +109,4 @@ impl PsnClient {
 
         Ok(())
     }
-
-    pub async fn next(&self) -> Result<Push> {
-        self.client.as_ref().context("Not connected")?.next().await
-    }
 }
