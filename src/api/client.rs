@@ -9,8 +9,9 @@ use crate::{
         Authenticator,
         account_models::MyAccountResponse,
         party_models::{PartyList, PartyResponseRaw},
-        push_client::{Push, PushClient},
+        push_client::{KeepAliveType, Push, PushClient},
         pushcl::PushClResponse,
+        voice_chat_models::build_session_post,
     },
     consts::*,
     models::*,
@@ -21,6 +22,11 @@ struct PushClFetch {
     url: Url,
 }
 
+pub trait HasPushClient {
+    fn push_client_ref_mut(&mut self) -> &mut PushClient;
+    fn push_client(self) -> PushClient;
+}
+
 pub struct Disconnected;
 pub struct Connected {
     client: PushClient,
@@ -28,6 +34,24 @@ pub struct Connected {
 pub struct VcConnected {
     client: PushClient,
     session_id: String,
+}
+
+impl HasPushClient for Connected {
+    fn push_client_ref_mut(&mut self) -> &mut PushClient {
+        &mut self.client
+    }
+    fn push_client(self) -> PushClient {
+        self.client
+    }
+}
+
+impl HasPushClient for VcConnected {
+    fn push_client_ref_mut(&mut self) -> &mut PushClient {
+        &mut self.client
+    }
+    fn push_client(self) -> PushClient {
+        self.client
+    }
 }
 
 pub struct PsnClient<State = Disconnected> {
@@ -123,11 +147,20 @@ impl PsnClient<Disconnected> {
 }
 
 impl PsnClient<Connected> {
-    pub async fn next(&mut self) -> Result<Push> {
-        self.state.client.next().await
-    }
-
     pub async fn join_party(self, session_id: String) -> Result<PsnClient<VcConnected>> {
+        self.state
+            .client
+            .change_keep_alive_type(KeepAliveType::VoiceChat)
+            .await?;
+        let response = self
+            .auth
+            .post(&build_member_party_session_url(&session_id))
+            .await?
+            .json(&build_session_post(build_data4(false)))
+            .send()
+            .await?
+            .error_for_status()?;
+
         Ok(PsnClient {
             auth: self.auth,
             account_id: self.account_id,
@@ -139,8 +172,12 @@ impl PsnClient<Connected> {
     }
 }
 
-impl PsnClient<VcConnected> {
-    pub async fn next(&mut self) -> Result<Push> {
-        self.state.client.next().await
+impl<State: HasPushClient> PsnClient<State> {
+    async fn next(&mut self) -> Result<Push> {
+        self.state.push_client_ref_mut().next().await
+    }
+
+    pub async fn wait_for_disconnect(self) -> () {
+        self.state.push_client().wait_for_disconnected().await
     }
 }

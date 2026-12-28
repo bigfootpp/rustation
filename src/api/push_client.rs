@@ -1,6 +1,6 @@
 use std::sync::{
     Arc,
-    atomic::{AtomicU64, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 use std::time::Duration;
 
@@ -52,6 +52,7 @@ pub struct PushClient {
     rx: mpsc::Receiver<Push>,
     keep_alive_task: JoinHandle<()>,
     dispatcher_task: JoinHandle<()>,
+    disconnect_rx: watch::Receiver<bool>,
 }
 
 impl PushClient {
@@ -79,25 +80,37 @@ impl PushClient {
 
         let (ws_send, mut ws_read) = ws.split();
         let (push_tx, push_rx) = mpsc::channel(100);
-        let (interval_tx, interval_rx) = watch::channel(interval_duration);
+        let (interval_tx, mut interval_rx) = watch::channel(interval_duration);
+        let (disconnect_tx, disconnect_rx) = watch::channel(false);
 
         let ws_tx = Arc::new(Mutex::new(ws_send));
 
         let ws_tx_ping = Arc::clone(&ws_tx);
         let keep_alive_task = tokio::spawn(async move {
             loop {
-                let interval = *interval_rx.borrow();
+                let interval = *interval_rx.borrow_and_update();
                 println!("Sleeping {:.3}s", interval.as_secs_f32());
-                time::sleep(interval).await;
+                match time::timeout(interval, interval_rx.changed()).await {
+                    // interval not changed
+                    Err(_elapsed) => {
+                        if ws_tx_ping
+                            .lock()
+                            .await
+                            .send(Message::Ping(vec![].into()))
+                            .await
+                            .is_err()
+                        {
+                            break;
+                        }
+                    }
 
-                if ws_tx_ping
-                    .lock()
-                    .await
-                    .send(Message::Ping(vec![].into()))
-                    .await
-                    .is_err()
-                {
-                    break;
+                    // interval got changed
+                    Ok(Ok(())) => {}
+
+                    // sender destroyed
+                    Ok(Err(_closed)) => {
+                        break;
+                    }
                 }
             }
         });
@@ -126,6 +139,7 @@ impl PushClient {
             }
 
             ping_abort.abort();
+            let _ = disconnect_tx.send(true);
         });
 
         Ok(Self {
@@ -135,11 +149,21 @@ impl PushClient {
             rx: push_rx,
             keep_alive_task,
             dispatcher_task,
+            disconnect_rx,
         })
     }
 
     pub async fn next(&mut self) -> Result<Push> {
         self.rx.recv().await.context("Disconnected")
+    }
+
+    pub fn is_connected(&self) -> bool {
+        !self.dispatcher_task.is_finished()
+    }
+
+    pub async fn wait_for_disconnected(self) -> () {
+        let mut rx = self.disconnect_rx.clone();
+        let _ = rx.wait_for(|disconnected| *disconnected).await;
     }
 
     pub async fn change_keep_alive_type(&self, ka_type: KeepAliveType) -> Result<()> {
