@@ -38,6 +38,6 @@ pub fn build_member_party_session_url(session_id: &str) -> String {
 }
 
 // WIP
-pub fn build_data4(mute: bool) -> String {
+pub fn build_data4(_mute: bool) -> String {
     "WyIiLCIiLCIxIiwiMCIsIjYuMi4wIiwiMCIsIjAiLCIwIiwiIiwiIl0=".to_string()
 }

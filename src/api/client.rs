@@ -152,7 +152,7 @@ impl PsnClient<Connected> {
             .client
             .change_keep_alive_type(KeepAliveType::VoiceChat)
             .await?;
-        let response = self
+        let _ = self
             .auth
             .post(&build_member_party_session_url(&session_id))
             .await?

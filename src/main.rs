@@ -13,7 +13,7 @@ use cpal::{
 use tabled::{Table, Tabled};
 
 use crate::{
-    api::{Authenticator, PsnClient, push_client::Push},
+    api::{Authenticator, PsnClient},
     consts::DATA_PATH,
     models::Party,
     storage::Storage,
