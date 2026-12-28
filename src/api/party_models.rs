@@ -25,8 +25,8 @@ pub struct PartyResponseRaw {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct PartyList {
-    #[serde(rename = "groupInvitedPartySessions")]
     // empty list
     pub group_invited_party_sessions: [i8; 0],
 }
