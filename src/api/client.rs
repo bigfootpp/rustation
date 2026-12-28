@@ -115,7 +115,7 @@ impl PsnClient<Disconnected> {
 }
 
 impl PsnClient<Connected> {
-    pub async fn next(&self) -> Result<Push> {
+    pub async fn next(&mut self) -> Result<Push> {
         self.state.0.next().await
     }
 }
