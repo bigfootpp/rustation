@@ -10,7 +10,7 @@ use crate::{
         account_models::MyAccountResponse,
         party_models::{PartyList, PartyResponseRaw},
         push_client::{KeepAliveType, Push, PushClient},
-        pushcl::PushClResponse,
+        pushcl_models::PushClResponse,
         voice_chat_models::build_session_post,
     },
     consts::*,

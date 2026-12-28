@@ -13,7 +13,9 @@ use tokio::{
     time,
 };
 
-use crate::api::pushcl::{Auth, HelloMessage, HelloResponse, KeepAliveMessage, KeepAliveUpdate};
+use crate::api::pushcl_models::{
+    Auth, HelloMessage, HelloResponse, KeepAliveMessage, KeepAliveUpdate,
+};
 
 async fn send_hello_message(ws: &mut WebSocket, access: &str, account_id: u64) -> Result<()> {
     let body = HelloMessage {
