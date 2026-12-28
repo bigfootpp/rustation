@@ -1,13 +1,8 @@
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
 use reqwest_websocket::Upgrade;
 use url::Url;
-
-struct PushClFetch {
-    keep_alive_interval: std::time::Duration,
-    url: Url,
-}
 
 use crate::{
     api::{
@@ -21,28 +16,21 @@ use crate::{
     models::*,
 };
 
-pub struct PsnClient {
-    auth: Authenticator,
-    account_id: String,
-    client: Option<PushClient>,
+struct PushClFetch {
+    keep_alive_interval: Duration,
+    url: Url,
 }
 
-impl PsnClient {
-    pub async fn from_auth(auth: Authenticator) -> Result<Self> {
-        let account_response: MyAccountResponse =
-            auth.get(MY_ACCOUNT_URL).await?.send().await?.json().await?;
+pub struct Disconnected;
+pub struct Connected(PushClient);
 
-        Ok(Self {
-            auth: auth,
-            account_id: account_response.account_id,
-            client: None,
-        })
-    }
+pub struct PsnClient<State = Disconnected> {
+    auth: Authenticator,
+    account_id: String,
+    state: State,
+}
 
-    pub fn get_account_id(&self) -> String {
-        self.account_id.clone()
-    }
-
+impl<State> PsnClient<State> {
     pub async fn list_partys(&self) -> Result<Vec<Party>> {
         let body = PartyList {
             group_invited_party_sessions: [],
@@ -73,14 +61,27 @@ impl PsnClient {
         let url = Url::parse(&format!("https://{}", response.fqdn))?.join(WS_PATH)?;
 
         Ok(PushClFetch {
-            url: url,
+            url,
             keep_alive_interval: Duration::from_millis(
                 response.keep_alive_status.client_keep_alive_interval,
             ),
         })
     }
+}
 
-    pub async fn connect_ws(&mut self) -> Result<()> {
+impl PsnClient<Disconnected> {
+    pub async fn from_auth(auth: Authenticator) -> Result<Self> {
+        let account_response: MyAccountResponse =
+            auth.get(MY_ACCOUNT_URL).await?.send().await?.json().await?;
+
+        Ok(Self {
+            auth,
+            account_id: account_response.account_id,
+            state: Disconnected,
+        })
+    }
+
+    pub async fn connect_ws(self) -> Result<PsnClient<Connected>> {
         let fetch = self.fetch_pushcl().await?;
         let response = self
             .auth
@@ -97,16 +98,24 @@ impl PsnClient {
             .send()
             .await?;
 
-        self.client = Some(
-            PushClient::connect(
-                response,
-                &self.auth.get_pairs().await.access_token.token,
-                self.account_id.parse::<u64>()?,
-                fetch.keep_alive_interval,
-            )
-            .await?,
-        );
+        let push_client = PushClient::connect(
+            response,
+            &self.auth.get_pairs().await.access_token.token,
+            self.account_id.parse::<u64>()?,
+            fetch.keep_alive_interval,
+        )
+        .await?;
 
-        Ok(())
+        Ok(PsnClient {
+            auth: self.auth,
+            account_id: self.account_id,
+            state: Connected(push_client),
+        })
+    }
+}
+
+impl PsnClient<Connected> {
+    pub async fn next(&self) -> Result<Push> {
+        self.state.0.next().await
     }
 }
