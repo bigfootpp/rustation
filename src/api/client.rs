@@ -22,7 +22,13 @@ struct PushClFetch {
 }
 
 pub struct Disconnected;
-pub struct Connected(PushClient);
+pub struct Connected {
+    client: PushClient,
+}
+pub struct VcConnected {
+    client: PushClient,
+    session_id: String,
+}
 
 pub struct PsnClient<State = Disconnected> {
     auth: Authenticator,
@@ -109,13 +115,32 @@ impl PsnClient<Disconnected> {
         Ok(PsnClient {
             auth: self.auth,
             account_id: self.account_id,
-            state: Connected(push_client),
+            state: Connected {
+                client: push_client,
+            },
         })
     }
 }
 
 impl PsnClient<Connected> {
     pub async fn next(&mut self) -> Result<Push> {
-        self.state.0.next().await
+        self.state.client.next().await
+    }
+
+    pub async fn join_party(self, session_id: String) -> Result<PsnClient<VcConnected>> {
+        Ok(PsnClient {
+            auth: self.auth,
+            account_id: self.account_id,
+            state: VcConnected {
+                client: self.state.client,
+                session_id,
+            },
+        })
+    }
+}
+
+impl PsnClient<VcConnected> {
+    pub async fn next(&mut self) -> Result<Push> {
+        self.state.client.next().await
     }
 }
