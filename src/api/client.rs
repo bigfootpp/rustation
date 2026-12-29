@@ -1,6 +1,7 @@
 use std::time::Duration;
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, anyhow};
+use base64::Engine;
 use reqwest_websocket::Upgrade;
 use url::Url;
 
@@ -10,10 +11,10 @@ use crate::{
         push_client::{KeepAliveType, Push, PushClient},
     },
     consts::*,
-    models::*,
+    models::{Member::Known, *},
     raw::{
         account::MyAccountResponse,
-        party::{PartyList, PartyRaw, PartyResponseRaw},
+        party::{CustomData3Request, PartyList, PartyResponseRaw},
         pushcl::PushClResponse,
         voice_chat::build_session_post,
     },
@@ -167,6 +168,23 @@ impl PsnClient<Disconnected> {
 }
 
 impl PsnClient<Connected> {
+    async fn send_custom_data3(&self, session_id: &str, account_id: &str) -> Result<()> {
+        let b64 =
+            base64::prelude::BASE64_STANDARD.encode(&format!("{}\n{}", session_id, account_id));
+        let body = CustomData3Request { custom_data_3: b64 };
+        self.auth
+            .patch(&format!(
+                "https://m.np.playstation.com/api/sessionManager/v2/partySessions/{}/members/me",
+                session_id
+            ))
+            .await?
+            .json(&body)
+            .send()
+            .await?
+            .error_for_status()?;
+        Ok(())
+    }
+
     pub async fn join_party(self, session_id: String) -> Result<PsnClient<VcConnected>> {
         self.state
             .client
@@ -181,6 +199,21 @@ impl PsnClient<Connected> {
             .await?
             .error_for_status()?;
 
+        let members = self.get_party(&session_id).await?.members;
+        members.iter().all(|m| m.is_known()).ok_or(anyhow!(
+            "Error during joining party: at least one of the member is anonymous, can't connect"
+        ))?;
+        for member in &members {
+            if let Known {
+                account_id,
+                online_id: _,
+                platform: _,
+            } = member
+            {
+                self.send_custom_data3(&session_id, &account_id).await?;
+            }
+        }
+
         Ok(PsnClient {
             auth: self.auth,
             account_id: self.account_id,
@@ -193,7 +226,7 @@ impl PsnClient<Connected> {
 }
 
 impl<State: HasPushClient> PsnClient<State> {
-    async fn next(&mut self) -> Result<Push> {
+    pub async fn next(&mut self) -> Result<Push> {
         self.state.push_client_ref_mut().next().await
     }
 

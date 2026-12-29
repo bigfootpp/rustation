@@ -196,8 +196,10 @@ async fn main() -> Result<()> {
             PartyCommands::Join { session_id } => {
                 println!("Connecting {}", session_id);
                 let client = client_from_storage(&storage).await?;
-                let client = client.connect_ws().await?.join_party(session_id).await?;
-                client.wait_for_disconnect().await;
+                let mut client = client.connect_ws().await?.join_party(session_id).await?;
+                while let Ok(message) = client.next().await {
+                    println!("{:#?}", message);
+                }
                 println!("Disconnected");
             }
         },

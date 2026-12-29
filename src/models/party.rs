@@ -29,6 +29,16 @@ impl Member {
             "anon".to_string()
         }
     }
+    pub fn is_known(&self) -> bool {
+        match self {
+            Member::Known {
+                account_id: _,
+                online_id: _,
+                platform: _,
+            } => true,
+            Member::Anonymous => false,
+        }
+    }
 }
 
 impl From<MemberRaw> for Member {

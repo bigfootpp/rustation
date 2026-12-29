@@ -30,3 +30,9 @@ pub struct PartyList {
     // empty list
     pub group_invited_party_sessions: [i8; 0],
 }
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomData3Request {
+    pub custom_data_3: String,
+}
