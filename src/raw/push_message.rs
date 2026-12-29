@@ -5,28 +5,9 @@ use serde::Deserialize;
 pub struct PushNotification {
     pub version: String,
     pub method: u32,
-    pub from: Option<SimpleUser>,
-    pub to: PushRecipient,
     pub contexts: Option<Vec<PushContext>>,
     #[serde(flatten)]
     pub event: PushEvent,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct SimpleUser {
-    pub account_id: u64,
-    pub online_id: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct PushRecipient {
-    pub account_id: u64,
-    pub online_id: String,
-    pub platform: Vec<String>,
-    pub is_system_only: bool,
-    pub to_system: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]
