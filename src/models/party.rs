@@ -1,4 +1,4 @@
-use crate::api::party_models::{MemberRaw, PartyRaw, PartyResponseRaw};
+use crate::raw::party::{MemberRaw, PartyRaw, PartyResponseRaw};
 
 #[derive(Debug)]
 pub enum Platform {

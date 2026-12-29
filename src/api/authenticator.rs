@@ -1,6 +1,6 @@
 use reqwest::RequestBuilder;
 use reqwest::{Client, redirect::Policy};
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use tokio::sync::RwLock;
 use url::Url;
 
@@ -10,19 +10,12 @@ use anyhow::{Context, Result};
 
 use crate::consts::*;
 use crate::models::{Token, TokensPairs};
+use crate::raw::auth::RawTokenResult;
 use crate::utils::{self, random_hex};
 
 struct AuthResult {
     pub code: String,
     pub cid: String,
-}
-
-#[derive(Debug, Deserialize)]
-struct RawTokenResult {
-    access_token: String,
-    expires_in: u64,
-    refresh_token: String,
-    refresh_token_expires_in: u64,
 }
 
 // For code and cid

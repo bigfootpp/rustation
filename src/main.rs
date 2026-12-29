@@ -1,6 +1,7 @@
 mod api;
 mod consts;
 mod models;
+mod raw;
 mod storage;
 mod utils;
 
