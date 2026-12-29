@@ -12,6 +12,7 @@ use cpal::{
     traits::{DeviceTrait, HostTrait, StreamTrait},
 };
 use tabled::{Table, Tabled};
+use tokio::time::{Duration, sleep};
 
 use crate::{
     api::{Authenticator, PsnClient},
@@ -196,10 +197,8 @@ async fn main() -> Result<()> {
             PartyCommands::Join { session_id } => {
                 println!("Connecting {}", session_id);
                 let client = client_from_storage(&storage).await?;
-                let mut client = client.connect_ws().await?.join_party(session_id).await?;
-                while let Ok(message) = client.next().await {
-                    println!("{:#?}", message);
-                }
+                let _ = client.connect_ws().await?.join_party(session_id).await?;
+                sleep(Duration::from_secs(1000)).await;
                 println!("Disconnected");
             }
         },

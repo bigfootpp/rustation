@@ -1,12 +1,19 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
-use anyhow::{Context, Ok, Result, anyhow};
+use anyhow::{Context, Result, anyhow};
 use base64::Engine;
 use reqwest::Response;
 use reqwest_websocket::Upgrade;
-use tokio::task::JoinHandle;
+use tokio::{sync::Mutex, task::JoinHandle};
 use url::Url;
 
+use crate::raw::{
+    account::MyAccountResponse,
+    party::{CustomData3Request, PartyList, PartyResponseRaw},
+    push_message::{PushEvent, PushNotification},
+    pushcl::PushClResponse,
+    voice_chat::build_session_post,
+};
 use crate::{
     api::{
         Authenticator,
@@ -14,12 +21,6 @@ use crate::{
     },
     consts::*,
     models::{Member::Known, *},
-    raw::{
-        account::MyAccountResponse,
-        party::{CustomData3Request, PartyList, PartyResponseRaw},
-        pushcl::PushClResponse,
-        voice_chat::build_session_post,
-    },
 };
 
 struct PushClFetch {
@@ -27,30 +28,15 @@ struct PushClFetch {
     url: Url,
 }
 
-pub trait HasPushClient {
-    fn push_client_ref_mut(&mut self) -> &mut PushClient;
-}
-
 pub struct Disconnected;
 pub struct Connected {
-    client: PushClient,
+    client: Arc<Mutex<PushClient>>,
 }
-pub struct VcConnected {
-    client: PushClient,
+pub struct PartyConnected {
+    client: Arc<Mutex<PushClient>>,
     session_id: String,
+    members: Arc<Mutex<Vec<Member>>>,
     handler: JoinHandle<()>,
-}
-
-impl HasPushClient for Connected {
-    fn push_client_ref_mut(&mut self) -> &mut PushClient {
-        &mut self.client
-    }
-}
-
-impl HasPushClient for VcConnected {
-    fn push_client_ref_mut(&mut self) -> &mut PushClient {
-        &mut self.client
-    }
 }
 
 pub struct PsnClient<State = Disconnected> {
@@ -162,13 +148,15 @@ impl PsnClient<Disconnected> {
             .send()
             .await?;
 
-        let push_client = PushClient::connect(
-            response,
-            &self.auth.get_pairs().await.access_token.token,
-            self.account_id.parse::<u64>()?,
-            fetch.keep_alive_interval,
-        )
-        .await?;
+        let push_client = Arc::new(Mutex::new(
+            PushClient::connect(
+                response,
+                &self.auth.get_pairs().await.access_token.token,
+                self.account_id.parse::<u64>()?,
+                fetch.keep_alive_interval,
+            )
+            .await?,
+        ));
 
         Ok(PsnClient {
             auth: self.auth,
@@ -191,11 +179,15 @@ impl PsnClient<Connected> {
             .await?)
     }
 
-    pub async fn join_party(self, session_id: String) -> Result<PsnClient<VcConnected>> {
-        self.state
-            .client
-            .change_keep_alive_type(KeepAliveType::VoiceChat)
-            .await?;
+    pub async fn join_party(self, session_id: String) -> Result<PsnClient<PartyConnected>> {
+        {
+            self.state
+                .client
+                .lock()
+                .await
+                .change_keep_alive_type(KeepAliveType::VoiceChat)
+                .await?;
+        }
         let result = self
             .send_join_request(&session_id, false)
             .await?
@@ -204,6 +196,8 @@ impl PsnClient<Connected> {
         if let Some(err) = result.err() {
             self.state
                 .client
+                .lock()
+                .await
                 .change_keep_alive_type(KeepAliveType::Idle)
                 .await?;
             return Err(err.into());
@@ -224,12 +218,31 @@ impl PsnClient<Connected> {
             }
         }
 
-        let handler = tokio::spawn(async move {});
+        let members_arc = Arc::new(Mutex::new(members));
+        let members_handler = members_arc.clone();
+        let client_handle = self.state.client.clone();
+
+        let handler = tokio::spawn(async move {
+            loop {
+                let mut lock = client_handle.lock().await;
+                let next_msg = lock.next().await;
+                drop(lock);
+                if let Ok(Push::Message(msg)) = next_msg {
+                    match msg.event {
+                        PushEvent::MembersCreated(data) => {
+                            // let member = data.data.members;
+                        }
+                        _ => {}
+                    }
+                }
+            }
+        });
 
         Ok(PsnClient {
             auth: self.auth,
             account_id: self.account_id,
-            state: VcConnected {
+            state: PartyConnected {
+                members: members_arc,
                 handler,
                 client: self.state.client,
                 session_id,
@@ -238,7 +251,7 @@ impl PsnClient<Connected> {
     }
 }
 
-impl PsnClient<VcConnected> {
+impl PsnClient<PartyConnected> {
     async fn send_leave_request(&self) -> Result<Response> {
         Ok(self
             .auth
@@ -251,6 +264,8 @@ impl PsnClient<VcConnected> {
     pub async fn leave_party(self) -> Result<PsnClient<Connected>> {
         self.state
             .client
+            .lock()
+            .await
             .change_keep_alive_type(KeepAliveType::Idle)
             .await?;
         self.send_leave_request().await?;
@@ -263,11 +278,5 @@ impl PsnClient<VcConnected> {
                 client: self.state.client,
             },
         })
-    }
-}
-
-impl<State: HasPushClient> PsnClient<State> {
-    pub async fn next(&mut self) -> Result<Push> {
-        self.state.push_client_ref_mut().next().await
     }
 }
