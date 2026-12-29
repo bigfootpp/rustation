@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use anyhow::Result;
+use anyhow::{Context, Result};
 use reqwest_websocket::Upgrade;
 use url::Url;
 
@@ -13,7 +13,7 @@ use crate::{
     models::*,
     raw::{
         account::MyAccountResponse,
-        party::{PartyList, PartyResponseRaw},
+        party::{PartyList, PartyRaw, PartyResponseRaw},
         pushcl::PushClResponse,
         voice_chat::build_session_post,
     },
@@ -78,6 +78,24 @@ impl<State> PsnClient<State> {
             .await?;
 
         Ok(Vec::from(response))
+    }
+
+    pub async fn get_party(&self, session_id: String) -> Result<Party> {
+        let response: PartyResponseRaw = self
+            .auth
+            .get("https://m.np.playstation.com/api/sessionManager/v2/partySessions")
+            .await?
+            .query(&("view", "v3"))
+            .header("X-PSN-SESSION-MANAGER-SESSION-IDS", session_id)
+            .send()
+            .await?
+            .error_for_status()?
+            .json()
+            .await?;
+
+        Ok(Party::from(
+            response.parties.get(0).context("Party not found")?.clone(),
+        ))
     }
 
     async fn fetch_pushcl(&self) -> Result<PushClFetch> {

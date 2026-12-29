@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct MemberRaw {
     pub account_id: String,
@@ -8,10 +8,9 @@ pub struct MemberRaw {
     pub platform: String,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PartyRaw {
-    pub priority: u64,
     pub session_id: String,
     pub max_members: u64,
     pub session_name: String,
@@ -19,8 +18,9 @@ pub struct PartyRaw {
     pub owner: MemberRaw,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 pub struct PartyResponseRaw {
+    #[serde(alias = "v2PartySessions")]
     pub parties: Vec<PartyRaw>,
 }
 
