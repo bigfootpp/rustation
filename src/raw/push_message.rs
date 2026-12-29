@@ -133,7 +133,6 @@ pub struct CustomMessage {
 pub struct MemberBase {
     pub account_id: String,
     pub device_unique_id: String,
-    pub join_order: u32,
     pub online_id: String,
     pub platform: String,
 }
