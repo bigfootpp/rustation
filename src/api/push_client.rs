@@ -13,7 +13,12 @@ use tokio::{
     time,
 };
 
-use crate::raw::pushcl::{Auth, HelloMessage, HelloResponse, KeepAliveMessage, KeepAliveUpdate};
+use crate::raw::{
+    push_message::PushNotification,
+    pushcl::{Auth, HelloMessage, HelloResponse, KeepAliveMessage, KeepAliveUpdate},
+};
+
+type MessageType = PushNotification;
 
 async fn send_hello_message(ws: &mut WebSocket, access: &str, account_id: u64) -> Result<()> {
     let body = HelloMessage {
@@ -34,7 +39,7 @@ async fn send_hello_message(ws: &mut WebSocket, access: &str, account_id: u64) -
 
 #[derive(Debug)]
 pub enum Push {
-    Message(String),
+    Message(PushNotification),
     Disconnect,
 }
 
@@ -126,8 +131,10 @@ impl PushClient {
                             );
                             println!("Interval changed to {:.3}s", new_interval.as_secs_f32());
                             let _ = interval_tx.send(new_interval);
-                        } else if push_tx.send(Push::Message(text)).await.is_err() {
-                            break;
+                        } else if let Ok(data) = serde_json::from_str(&text) {
+                            if push_tx.send(Push::Message(data)).await.is_err() {
+                                break;
+                            }
                         }
                     }
                     Ok(Message::Close { .. }) | Err(_) => {
