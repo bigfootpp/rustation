@@ -80,12 +80,12 @@ impl<State> PsnClient<State> {
         Ok(Vec::from(response))
     }
 
-    pub async fn get_party(&self, session_id: String) -> Result<Party> {
+    pub async fn get_party(&self, session_id: &str) -> Result<Party> {
         let response: PartyResponseRaw = self
             .auth
             .get("https://m.np.playstation.com/api/sessionManager/v2/partySessions")
             .await?
-            .query(&("view", "v3"))
+            .query(&[("view", "v3")])
             .header("X-PSN-SESSION-MANAGER-SESSION-IDS", session_id)
             .send()
             .await?
