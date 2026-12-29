@@ -51,24 +51,28 @@ pub enum PushEvent {
     #[serde(rename = "psn:sessionManager:sys:outside:v2:partySession:deleted")]
     PartySessionDeletedOutside(DataWrapper<SessionDeletedData>),
 
-    #[serde(rename = "psn:sessionManager:sys:v2:ps:members:created")]
+    #[serde(
+        rename = "psn:sessionManager:sys:v2:ps:members:created",
+        alias = "psn:sessionManager:sys:outside:v2:ps:members:created"
+    )]
     MembersCreated(DataWrapper<MembersEventData<MemberCreated>>),
 
-    #[serde(rename = "psn:sessionManager:sys:outside:v2:ps:members:created")]
-    MembersCreatedOutside(DataWrapper<MembersEventData<MemberCreated>>),
-
+    // #[serde(rename = "psn:sessionManager:sys:outside:v2:ps:members:created")]
+    // MembersCreatedOutside(DataWrapper<MembersEventData<MemberCreated>>),
     #[serde(rename = "psn:sessionManager:sys:v2:ps:m:customData3:updated")]
     MemberCustomData3Updated(DataWrapper<MembersEventData<MemberCustomData3>>),
 
     #[serde(rename = "psn:sessionManager:sys:v2:ps:m:customData4:updated")]
     MemberCustomData4Updated(DataWrapper<MembersEventData<MemberCustomData4>>),
 
-    #[serde(rename = "psn:sessionManager:sys:v2:ps:members:deleted")]
+    #[serde(
+        rename = "psn:sessionManager:sys:v2:ps:members:deleted",
+        alias = "psn:sessionManager:sys:outside:v2:ps:members:deleted"
+    )]
     MembersDeleted(DataWrapper<MembersEventData<MemberDeleted>>),
 
-    #[serde(rename = "psn:sessionManager:sys:outside:v2:ps:members:deleted")]
-    MembersDeletedOutside(DataWrapper<MembersEventData<MemberDeleted>>),
-
+    // #[serde(rename = "psn:sessionManager:sys:outside:v2:ps:members:deleted")]
+    // MembersDeletedOutside(DataWrapper<MembersEventData<MemberDeleted>>),
     #[serde(rename = "psn:sessionManager:sys:v2:ps:customMessage:noSeq:created")]
     CustomMessageCreated(DataWrapper<CustomMessageData>),
 

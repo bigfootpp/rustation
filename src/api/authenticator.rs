@@ -288,6 +288,14 @@ impl Authenticator {
         ))
     }
 
+    pub async fn delete(&self, url: &str) -> Result<RequestBuilder> {
+        self.ensure_valid_access_token().await?;
+        Ok(add_common_headers(
+            self.client.delete(url),
+            &self.tokens.read().await.access_token.token,
+        ))
+    }
+
     pub async fn patch(&self, url: &str) -> Result<RequestBuilder> {
         self.ensure_valid_access_token().await?;
         Ok(add_common_headers(

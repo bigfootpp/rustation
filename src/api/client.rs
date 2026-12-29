@@ -1,8 +1,10 @@
 use std::time::Duration;
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Ok, Result, anyhow};
 use base64::Engine;
+use reqwest::Response;
 use reqwest_websocket::Upgrade;
+use tokio::task::JoinHandle;
 use url::Url;
 
 use crate::{
@@ -27,7 +29,6 @@ struct PushClFetch {
 
 pub trait HasPushClient {
     fn push_client_ref_mut(&mut self) -> &mut PushClient;
-    fn push_client(self) -> PushClient;
 }
 
 pub struct Disconnected;
@@ -37,23 +38,18 @@ pub struct Connected {
 pub struct VcConnected {
     client: PushClient,
     session_id: String,
+    handler: JoinHandle<()>,
 }
 
 impl HasPushClient for Connected {
     fn push_client_ref_mut(&mut self) -> &mut PushClient {
         &mut self.client
     }
-    fn push_client(self) -> PushClient {
-        self.client
-    }
 }
 
 impl HasPushClient for VcConnected {
     fn push_client_ref_mut(&mut self) -> &mut PushClient {
         &mut self.client
-    }
-    fn push_client(self) -> PushClient {
-        self.client
     }
 }
 
@@ -64,6 +60,23 @@ pub struct PsnClient<State = Disconnected> {
 }
 
 impl<State> PsnClient<State> {
+    async fn send_custom_data3(&self, session_id: &str, account_id: &str) -> Result<()> {
+        let b64 =
+            base64::prelude::BASE64_STANDARD.encode(&format!("{}\n{}", session_id, account_id));
+        let body = CustomData3Request { custom_data_3: b64 };
+        self.auth
+            .patch(&format!(
+                "https://m.np.playstation.com/api/sessionManager/v2/partySessions/{}/members/me",
+                session_id
+            ))
+            .await?
+            .json(&body)
+            .send()
+            .await?
+            .error_for_status()?;
+        Ok(())
+    }
+
     pub async fn list_partys(&self) -> Result<Vec<Party>> {
         let body = PartyList {
             group_invited_party_sessions: [],
@@ -168,21 +181,14 @@ impl PsnClient<Disconnected> {
 }
 
 impl PsnClient<Connected> {
-    async fn send_custom_data3(&self, session_id: &str, account_id: &str) -> Result<()> {
-        let b64 =
-            base64::prelude::BASE64_STANDARD.encode(&format!("{}\n{}", session_id, account_id));
-        let body = CustomData3Request { custom_data_3: b64 };
-        self.auth
-            .patch(&format!(
-                "https://m.np.playstation.com/api/sessionManager/v2/partySessions/{}/members/me",
-                session_id
-            ))
+    async fn send_join_request(&self, session_id: &str, mute: bool) -> Result<Response> {
+        Ok(self
+            .auth
+            .post(&build_member_party_session_url(&session_id))
             .await?
-            .json(&body)
+            .json(&build_session_post(build_data4(mute)))
             .send()
-            .await?
-            .error_for_status()?;
-        Ok(())
+            .await?)
     }
 
     pub async fn join_party(self, session_id: String) -> Result<PsnClient<VcConnected>> {
@@ -190,14 +196,18 @@ impl PsnClient<Connected> {
             .client
             .change_keep_alive_type(KeepAliveType::VoiceChat)
             .await?;
-        let _ = self
-            .auth
-            .post(&build_member_party_session_url(&session_id))
+        let result = self
+            .send_join_request(&session_id, false)
             .await?
-            .json(&build_session_post(build_data4(false)))
-            .send()
-            .await?
-            .error_for_status()?;
+            .error_for_status();
+
+        if let Some(err) = result.err() {
+            self.state
+                .client
+                .change_keep_alive_type(KeepAliveType::Idle)
+                .await?;
+            return Err(err.into());
+        }
 
         let members = self.get_party(&session_id).await?.members;
         members.iter().all(|m| m.is_known()).ok_or(anyhow!(
@@ -210,16 +220,47 @@ impl PsnClient<Connected> {
                 platform: _,
             } = member
             {
-                self.send_custom_data3(&session_id, &account_id).await?;
+                self.send_custom_data3(&session_id, account_id).await?;
             }
         }
+
+        let handler = tokio::spawn(async move {});
 
         Ok(PsnClient {
             auth: self.auth,
             account_id: self.account_id,
             state: VcConnected {
+                handler,
                 client: self.state.client,
                 session_id,
+            },
+        })
+    }
+}
+
+impl PsnClient<VcConnected> {
+    async fn send_leave_request(&self) -> Result<Response> {
+        Ok(self
+            .auth
+            .delete(&build_member_party_session_url(&self.state.session_id))
+            .await?
+            .send()
+            .await?)
+    }
+
+    pub async fn leave_party(self) -> Result<PsnClient<Connected>> {
+        self.state
+            .client
+            .change_keep_alive_type(KeepAliveType::Idle)
+            .await?;
+        self.send_leave_request().await?;
+        self.state.handler.abort();
+
+        Ok(PsnClient {
+            auth: self.auth,
+            account_id: self.account_id,
+            state: Connected {
+                client: self.state.client,
             },
         })
     }
@@ -228,9 +269,5 @@ impl PsnClient<Connected> {
 impl<State: HasPushClient> PsnClient<State> {
     pub async fn next(&mut self) -> Result<Push> {
         self.state.push_client_ref_mut().next().await
-    }
-
-    pub async fn wait_for_disconnect(self) -> () {
-        self.state.push_client().wait_for_disconnected().await
     }
 }
