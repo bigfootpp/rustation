@@ -1,5 +1,7 @@
 use serde::Deserialize;
 
+use crate::raw::member::MemberRaw;
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PushNotification {
@@ -80,7 +82,7 @@ pub struct MembersEventData<M> {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EventCustomProperties {
-    pub from: MemberBase,
+    pub from: MemberRaw,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -102,14 +104,14 @@ pub struct SessionDeletedProperties {
     // typo from sony (t missing in Event)
     #[serde(rename = "deletedEvenCause")]
     pub deleted_event_cause: String,
-    pub from: MemberBase,
+    pub from: MemberRaw,
 }
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OwnerUpdatedData {
     pub custom_properties: EventCustomProperties,
-    pub owner: MemberBase,
+    pub owner: MemberRaw,
     pub session_id: String,
 }
 
@@ -130,18 +132,9 @@ pub struct CustomMessage {
 
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub struct MemberBase {
-    pub account_id: String,
-    pub device_unique_id: String,
-    pub online_id: String,
-    pub platform: String,
-}
-
-#[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub struct MemberCreated {
     #[serde(flatten)]
-    pub base: MemberBase,
+    pub base: MemberRaw,
     pub custom_data4: String,
     pub is_on_share_screen: bool,
     pub join_timestamp: u64,
@@ -152,7 +145,7 @@ pub struct MemberCreated {
 #[serde(rename_all = "camelCase")]
 pub struct MemberCustomData3 {
     #[serde(flatten)]
-    pub base: MemberBase,
+    pub base: MemberRaw,
     pub custom_data3: String,
 }
 
@@ -160,7 +153,7 @@ pub struct MemberCustomData3 {
 #[serde(rename_all = "camelCase")]
 pub struct MemberCustomData4 {
     #[serde(flatten)]
-    pub base: MemberBase,
+    pub base: MemberRaw,
     pub custom_data4: String,
 }
 
@@ -168,7 +161,7 @@ pub struct MemberCustomData4 {
 #[serde(rename_all = "camelCase")]
 pub struct MemberDeleted {
     #[serde(flatten)]
-    pub base: MemberBase,
+    pub base: MemberRaw,
     pub custom_properties: MemberDeletedProperties,
 }
 
