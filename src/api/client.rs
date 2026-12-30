@@ -10,7 +10,7 @@ use url::Url;
 use crate::raw::{
     account::MyAccountResponse,
     party::{CustomData3Request, PartyList, PartyResponseRaw},
-    push_message::{PushEvent, PushNotification},
+    push_message::PushEvent,
     pushcl::PushClResponse,
     voice_chat::build_session_post,
 };
@@ -220,11 +220,12 @@ impl PsnClient<Connected> {
 
         let members_arc = Arc::new(Mutex::new(members));
         let members_handler = members_arc.clone();
-        let client_handle = self.state.client.clone();
+        let client_handler = self.state.client.clone();
+        let session_id_handler = session_id.clone();
 
         let handler = tokio::spawn(async move {
             loop {
-                let mut lock = client_handle.lock().await;
+                let mut lock = client_handler.lock().await;
                 let next_msg = lock.next().await;
                 drop(lock);
                 if let Ok(Push::Message(msg)) = next_msg {
@@ -237,6 +238,11 @@ impl PsnClient<Connected> {
                                 .into_iter()
                                 .map(|m| (m.base.account_id.clone(), Member::from(m.base)))
                                 .collect();
+
+                            for (account_id, _) in &members {
+                                // Need to send custom_data3
+                            }
+
                             members_lock.extend(members);
                         }
                         _ => {}
@@ -269,6 +275,7 @@ impl PsnClient<PartyConnected> {
     }
 
     pub async fn leave_party(self) -> Result<PsnClient<Connected>> {
+        self.state.handler.abort();
         self.state
             .client
             .lock()
@@ -276,7 +283,6 @@ impl PsnClient<PartyConnected> {
             .change_keep_alive_type(KeepAliveType::Idle)
             .await?;
         self.send_leave_request().await?;
-        self.state.handler.abort();
 
         Ok(PsnClient {
             auth: self.auth,
