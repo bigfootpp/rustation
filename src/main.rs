@@ -111,7 +111,7 @@ async fn get_stream() -> Result<()> {
         config.sample_format()
     );
 
-    let err_fn = |err| eprintln!("Erreur audio : {err}");
+    let err_fn = |err| eprintln!("Error audio : {err}");
 
     let stream = match config.sample_format() {
         SampleFormat::F32 => device.build_input_stream(
@@ -144,7 +144,7 @@ async fn get_stream() -> Result<()> {
             err_fn,
             None,
         )?,
-        other => return Err(anyhow::anyhow!("Format non géré : {other:?}")),
+        other => return Err(anyhow::anyhow!("Wrong Format : {other:?}")),
     };
 
     println!("Playing");
@@ -163,7 +163,7 @@ fn table_from_partys(partys: &Vec<Party>) -> Table {
             members: party
                 .members
                 .iter()
-                .map(|member| member.get_name())
+                .map(|(_, member)| member.get_name())
                 .collect::<Vec<_>>()
                 .join(" - "),
         })

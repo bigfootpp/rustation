@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use crate::raw::member::MemberRaw;
 use crate::raw::party::{PartyRaw, PartyResponseRaw};
 
@@ -66,7 +68,7 @@ impl From<MemberRaw> for Member {
 pub struct Party {
     pub session_id: String,
     pub max_member: u64,
-    pub members: Vec<Member>,
+    pub members: HashMap<String, Member>,
     pub owner: Member,
 }
 
@@ -78,7 +80,7 @@ impl From<PartyRaw> for Party {
             members: value
                 .members
                 .into_iter()
-                .map(|raw| Member::from(raw))
+                .map(|raw| (raw.account_id.clone(), Member::from(raw)))
                 .collect(),
             owner: Member::from(value.owner),
         }

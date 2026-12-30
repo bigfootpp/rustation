@@ -1,4 +1,4 @@
-use std::{sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use anyhow::{Context, Result, anyhow};
 use base64::Engine;
@@ -35,7 +35,7 @@ pub struct Connected {
 pub struct PartyConnected {
     client: Arc<Mutex<PushClient>>,
     session_id: String,
-    members: Arc<Mutex<Vec<Member>>>,
+    members: Arc<Mutex<HashMap<String, Member>>>,
     handler: JoinHandle<()>,
 }
 
@@ -204,10 +204,10 @@ impl PsnClient<Connected> {
         }
 
         let members = self.get_party(&session_id).await?.members;
-        members.iter().all(|m| m.is_known()).ok_or(anyhow!(
+        members.iter().all(|(_, m)| m.is_known()).ok_or(anyhow!(
             "Error during joining party: at least one of the member is anonymous, can't connect"
         ))?;
-        for member in &members {
+        for (_, member) in &members {
             if let Known {
                 account_id,
                 online_id: _,
@@ -230,7 +230,14 @@ impl PsnClient<Connected> {
                 if let Ok(Push::Message(msg)) = next_msg {
                     match msg.event {
                         PushEvent::MembersCreated(data) => {
-                            // let member = data.data.members;
+                            let mut members_lock = members_handler.lock().await;
+                            let members: HashMap<_, _> = data
+                                .data
+                                .members
+                                .into_iter()
+                                .map(|m| (m.base.account_id.clone(), Member::from(m.base)))
+                                .collect();
+                            members_lock.extend(members);
                         }
                         _ => {}
                     }
