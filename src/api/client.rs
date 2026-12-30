@@ -23,6 +23,21 @@ use crate::{
     models::{Member::Known, *},
 };
 
+async fn send_custom_data3(auth: &Authenticator, session_id: &str, account_id: &str) -> Result<()> {
+    let b64 = base64::prelude::BASE64_STANDARD.encode(&format!("{}\n{}", session_id, account_id));
+    let body = CustomData3Request { custom_data_3: b64 };
+    auth.patch(&format!(
+        "https://m.np.playstation.com/api/sessionManager/v2/partySessions/{}/members/me",
+        session_id
+    ))
+    .await?
+    .json(&body)
+    .send()
+    .await?
+    .error_for_status()?;
+    Ok(())
+}
+
 struct PushClFetch {
     keep_alive_interval: Duration,
     url: Url,
@@ -46,23 +61,6 @@ pub struct PsnClient<State = Disconnected> {
 }
 
 impl<State> PsnClient<State> {
-    async fn send_custom_data3(&self, session_id: &str, account_id: &str) -> Result<()> {
-        let b64 =
-            base64::prelude::BASE64_STANDARD.encode(&format!("{}\n{}", session_id, account_id));
-        let body = CustomData3Request { custom_data_3: b64 };
-        self.auth
-            .patch(&format!(
-                "https://m.np.playstation.com/api/sessionManager/v2/partySessions/{}/members/me",
-                session_id
-            ))
-            .await?
-            .json(&body)
-            .send()
-            .await?
-            .error_for_status()?;
-        Ok(())
-    }
-
     pub async fn list_partys(&self) -> Result<Vec<Party>> {
         let body = PartyList {
             group_invited_party_sessions: [],
@@ -214,7 +212,7 @@ impl PsnClient<Connected> {
                 platform: _,
             } = member
             {
-                self.send_custom_data3(&session_id, account_id).await?;
+                send_custom_data3(&self.auth, &session_id, account_id).await?;
             }
         }
 
@@ -222,6 +220,7 @@ impl PsnClient<Connected> {
         let members_handler = members_arc.clone();
         let client_handler = self.state.client.clone();
         let session_id_handler = session_id.clone();
+        let auth_handler = self.auth.clone();
 
         let handler = tokio::spawn(async move {
             loop {
@@ -231,7 +230,6 @@ impl PsnClient<Connected> {
                 if let Ok(Push::Message(msg)) = next_msg {
                     match msg.event {
                         PushEvent::MembersCreated(data) => {
-                            let mut members_lock = members_handler.lock().await;
                             let members: HashMap<_, _> = data
                                 .data
                                 .members
@@ -240,10 +238,14 @@ impl PsnClient<Connected> {
                                 .collect();
 
                             for (account_id, _) in &members {
-                                // Need to send custom_data3
+                                let _ = send_custom_data3(
+                                    &auth_handler,
+                                    &session_id_handler,
+                                    account_id,
+                                )
+                                .await;
                             }
-
-                            members_lock.extend(members);
+                            members_handler.lock().await.extend(members);
                         }
                         _ => {}
                     }

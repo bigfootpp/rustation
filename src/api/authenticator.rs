@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use reqwest::RequestBuilder;
 use reqwest::{Client, redirect::Policy};
 use serde::Serialize;
@@ -216,8 +218,10 @@ fn add_common_headers(request: RequestBuilder, access_token: &str) -> RequestBui
         .header("accept-language", "en-US")
 }
 
+#[derive(Clone)]
 pub struct Authenticator {
-    tokens: RwLock<TokensPairs>,
+    // To share tokens between cloned auth
+    tokens: Arc<RwLock<TokensPairs>>,
     client: Client,
 }
 
@@ -231,7 +235,7 @@ impl Authenticator {
     // }
     pub fn from_tokens(tokens: TokensPairs) -> Result<Self> {
         Ok(Self {
-            tokens: RwLock::new(tokens),
+            tokens: Arc::new(RwLock::new(tokens)),
             client: Client::builder()
                 .danger_accept_invalid_certs(true)
                 .build()?,
@@ -240,14 +244,14 @@ impl Authenticator {
     pub async fn from_npsso(npsso: &str) -> Result<Self> {
         let result = token_from_npsso(npsso).await?;
         Ok(Self {
-            tokens: RwLock::new(result),
+            tokens: Arc::new(RwLock::new(result)),
             client: Client::builder().build()?,
         })
     }
     pub async fn from_refresh(refresh_token: &str) -> Result<Self> {
         let result = token_from_refresh(refresh_token).await?;
         Ok(Self {
-            tokens: RwLock::new(result),
+            tokens: Arc::new(RwLock::new(result)),
             client: Client::builder().build()?,
         })
     }
