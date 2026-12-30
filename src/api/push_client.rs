@@ -18,8 +18,6 @@ use crate::raw::{
     pushcl::{Auth, HelloMessage, HelloResponse, KeepAliveMessage, KeepAliveUpdate},
 };
 
-type MessageType = PushNotification;
-
 async fn send_hello_message(ws: &mut WebSocket, access: &str, account_id: u64) -> Result<()> {
     let body = HelloMessage {
         version: "3.0".to_string(),
