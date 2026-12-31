@@ -2341,6 +2341,7 @@ name = "rustation"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-trait",
  "base64 0.23.1",
  "clap",
  "cpal",
@@ -2350,6 +2351,7 @@ dependencies = [
  "rand 0.10.5",
  "reqwest",
  "reqwest-websocket",
+ "rtc",
  "serde",
  "serde_json",
  "tabled",
