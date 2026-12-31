@@ -13,7 +13,7 @@ use url::Url;
 use crate::raw::{
     account::MyAccountResponse,
     party::{CustomData3Request, PartyList, PartyResponseRaw},
-    push_message::PushEvent,
+    push_message::{PushEvent, PushNotification},
     pushcl::PushClResponse,
     voice_chat::build_session_post,
 };
@@ -182,31 +182,6 @@ enum ActorEvent {
     Cmd(Option<Command>),
 }
 
-async fn handle_push_message(
-    msg_res: Result<Push>,
-    auth: &Authenticator,
-    session_id: &str,
-    members: &mut HashMap<String, Member>,
-) {
-    let Ok(Push::Message(msg)) = msg_res else {
-        return;
-    };
-
-    if let PushEvent::MembersCreated(data) = msg.event {
-        let new_members: HashMap<_, _> = data
-            .data
-            .members
-            .into_iter()
-            .map(|m| (m.base.account_id.clone(), Member::from(m.base)))
-            .collect();
-
-        for account_id in new_members.keys() {
-            let _ = send_custom_data3(auth, session_id, account_id).await;
-        }
-        members.extend(new_members);
-    }
-}
-
 async fn run_party_actor(
     mut client: PushClient,
     mut rx: mpsc::Receiver<Command>,
@@ -215,6 +190,7 @@ async fn run_party_actor(
     mut members: HashMap<String, Member>,
 ) {
     loop {
+        // lsp don't work well with select!
         let event = tokio::select! {
             msg = client.next() => ActorEvent::Push(msg),
             cmd = rx.recv() => ActorEvent::Cmd(cmd),
@@ -222,7 +198,29 @@ async fn run_party_actor(
 
         match event {
             ActorEvent::Push(msg_res) => {
-                handle_push_message(msg_res, &auth, &session_id, &mut members).await;
+                let Ok(Push::Message(msg)) = msg_res else {
+                    return;
+                };
+                println!("{:#?}", msg);
+                match msg.event {
+                    PushEvent::MembersCreated(data) => {
+                        let new_members: HashMap<_, _> = data
+                            .data
+                            .members
+                            .into_iter()
+                            .map(|m| (m.base.account_id.clone(), Member::from(m.base)))
+                            .collect();
+
+                        for account_id in new_members.keys() {
+                            let _ = send_custom_data3(&auth, &session_id, account_id).await;
+                        }
+                        members.extend(new_members);
+                    }
+                    PushEvent::CustomMessageCreated(data) => {
+                        println!("{}", data.data.custom_message.payload)
+                    }
+                    _ => {}
+                }
             }
             ActorEvent::Cmd(Some(Command::SetKeepAlive(kind))) => {
                 let _ = client.change_keep_alive_type(kind).await;
