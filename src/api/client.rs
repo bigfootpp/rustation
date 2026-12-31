@@ -200,7 +200,7 @@ async fn run_party_actor(
         match event {
             ActorEvent::Push(msg_res) => {
                 let Ok(Push::Message(msg)) = msg_res else {
-                    return;
+                    continue;
                 };
                 println!("{:#?}", msg);
                 match msg.event {
