@@ -27,6 +27,7 @@ use crate::{
 };
 
 async fn send_custom_data3(auth: &Authenticator, session_id: &str, account_id: &str) -> Result<()> {
+    println!("{}\n{}", session_id, account_id);
     let raw = format!("{session_id}\n{account_id:0>21}\n");
     let b64 = base64::prelude::BASE64_STANDARD.encode(raw);
     let body = CustomData3Request { custom_data_3: b64 };
