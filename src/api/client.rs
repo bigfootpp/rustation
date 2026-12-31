@@ -1,6 +1,6 @@
 use std::{collections::HashMap, sync::Arc, time::Duration};
 
-use anyhow::{Context, Result, anyhow};
+use anyhow::{Context, Result, anyhow, ensure};
 use base64::Engine;
 use reqwest::Response;
 use reqwest_websocket::Upgrade;
@@ -202,9 +202,10 @@ impl PsnClient<Connected> {
         }
 
         let members = self.get_party(&session_id).await?.members;
-        members.iter().all(|(_, m)| m.is_known()).ok_or(anyhow!(
+        ensure!(
+            members.iter().all(|(_, m)| m.is_known()),
             "Error during joining party: at least one of the member is anonymous, can't connect"
-        ))?;
+        );
         for (_, member) in &members {
             if let Known {
                 account_id,
