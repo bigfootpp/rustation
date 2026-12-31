@@ -2,7 +2,7 @@ use anyhow::{Context, Result, ensure};
 use base64::prelude::*;
 use serde::{Deserialize, Serialize};
 
-use crate::consts::MOBILE_APP_ID;
+use crate::models::Platform;
 
 const PREFIX: &str = "ver=1.0, type=binary, body=";
 
@@ -30,7 +30,7 @@ impl CustomMessageDecodedPayload {
     ) -> Self {
         let from_user = User {
             account_id: from_id,
-            platform: i64::from(MOBILE_APP_ID),
+            platform: i64::from(Platform::PSAPP.get_id()),
         };
 
         Self {
@@ -48,7 +48,7 @@ impl CustomMessageDecodedPayload {
             sdp_sequence_number: "1".to_string(),
             to: User {
                 account_id: to_id,
-                platform: i64::from(MOBILE_APP_ID),
+                platform: i64::from(Platform::PSAPP.get_id()),
             },
             message_type,
             users: vec![from_user],
@@ -62,7 +62,7 @@ impl CustomMessageDecodedPayload {
         data.extend_from_slice(&1u64.to_le_bytes());
         data.extend_from_slice(&1u64.to_le_bytes());
         data.extend_from_slice(&account_id.to_le_bytes());
-        data.extend_from_slice(&MOBILE_APP_ID.to_le_bytes());
+        data.extend_from_slice(&Platform::PSAPP.get_id().to_le_bytes());
         data.extend_from_slice(&[0u8; 12]);
         data.extend_from_slice(&json_len.to_le_bytes());
         data.extend_from_slice(&separator);

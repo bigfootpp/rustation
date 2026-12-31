@@ -1,13 +1,8 @@
 use std::collections::HashMap;
 
+use crate::models::Platform;
 use crate::raw::member::MemberRaw;
 use crate::raw::party::{PartyRaw, PartyResponseRaw};
-
-#[derive(Debug)]
-pub enum Platform {
-    PSAPP,
-    Unknown,
-}
 
 #[derive(Debug)]
 pub enum Member {

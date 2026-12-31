@@ -139,7 +139,7 @@ impl PsnClient<Disconnected> {
             .header("X-PSN-OS-VER", OS_VER)
             .header("X-PSN-KEEP-ALIVE-STATUS-TYPE", "6")
             .header("X-PSN-PROTOCOL-VERSION", "3.0")
-            .header("X-PSN-APP-TYPE", "MOBILE_APP.PSAPP")
+            .header("X-PSN-APP-TYPE", Platform::PSAPP.get_alternative_name())
             .header("X-PSN-APP-VER", APP_VER_BARE)
             .upgrade()
             .protocols(["np-pushpacket"])
