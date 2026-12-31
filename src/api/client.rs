@@ -1,10 +1,13 @@
-use std::{collections::HashMap, sync::Arc, time::Duration};
+use std::{collections::HashMap, time::Duration};
 
-use anyhow::{Context, Result, anyhow, ensure};
+use anyhow::{Context, Result, ensure};
 use base64::Engine;
 use reqwest::Response;
 use reqwest_websocket::Upgrade;
-use tokio::{sync::Mutex, task::JoinHandle};
+use tokio::{
+    sync::{mpsc, oneshot},
+    task::JoinHandle,
+};
 use url::Url;
 
 use crate::raw::{
@@ -24,7 +27,8 @@ use crate::{
 };
 
 async fn send_custom_data3(auth: &Authenticator, session_id: &str, account_id: &str) -> Result<()> {
-    let b64 = base64::prelude::BASE64_STANDARD.encode(&format!("{}\n{}", session_id, account_id));
+    let raw = format!("{session_id}\n{account_id:0>21}\n");
+    let b64 = base64::prelude::BASE64_STANDARD.encode(raw);
     let body = CustomData3Request { custom_data_3: b64 };
     auth.patch(&format!(
         "https://m.np.playstation.com/api/sessionManager/v2/partySessions/{}/members/me",
@@ -45,12 +49,11 @@ struct PushClFetch {
 
 pub struct Disconnected;
 pub struct Connected {
-    client: Arc<Mutex<PushClient>>,
+    client: PushClient,
 }
 pub struct PartyConnected {
-    client: Arc<Mutex<PushClient>>,
     session_id: String,
-    members: Arc<Mutex<HashMap<String, Member>>>,
+    tx: mpsc::Sender<Command>,
     handler: JoinHandle<()>,
 }
 
@@ -92,7 +95,7 @@ impl<State> PsnClient<State> {
             .await?;
 
         Ok(Party::from(
-            response.parties.get(0).context("Party not found")?.clone(),
+            response.parties.first().context("Party not found")?.clone(),
         ))
     }
 
@@ -146,15 +149,13 @@ impl PsnClient<Disconnected> {
             .send()
             .await?;
 
-        let push_client = Arc::new(Mutex::new(
-            PushClient::connect(
-                response,
-                &self.auth.get_pairs().await.access_token.token,
-                self.account_id.parse::<u64>()?,
-                fetch.keep_alive_interval,
-            )
-            .await?,
-        ));
+        let push_client = PushClient::connect(
+            response,
+            &self.auth.get_pairs().await.access_token.token,
+            self.account_id.parse::<u64>()?,
+            fetch.keep_alive_interval,
+        )
+        .await?;
 
         Ok(PsnClient {
             auth: self.auth,
@@ -166,11 +167,83 @@ impl PsnClient<Disconnected> {
     }
 }
 
+enum Command {
+    Stop {
+        to: oneshot::Sender<PushClient>,
+    },
+    SetKeepAlive(KeepAliveType),
+    GetMembers {
+        to: oneshot::Sender<HashMap<String, Member>>,
+    },
+}
+
+enum ActorEvent {
+    Push(Result<Push>),
+    Cmd(Option<Command>),
+}
+
+async fn handle_push_message(
+    msg_res: Result<Push>,
+    auth: &Authenticator,
+    session_id: &str,
+    members: &mut HashMap<String, Member>,
+) {
+    let Ok(Push::Message(msg)) = msg_res else {
+        return;
+    };
+
+    if let PushEvent::MembersCreated(data) = msg.event {
+        let new_members: HashMap<_, _> = data
+            .data
+            .members
+            .into_iter()
+            .map(|m| (m.base.account_id.clone(), Member::from(m.base)))
+            .collect();
+
+        for account_id in new_members.keys() {
+            let _ = send_custom_data3(auth, session_id, account_id).await;
+        }
+        members.extend(new_members);
+    }
+}
+
+async fn run_party_actor(
+    mut client: PushClient,
+    mut rx: mpsc::Receiver<Command>,
+    auth: Authenticator,
+    session_id: String,
+    mut members: HashMap<String, Member>,
+) {
+    loop {
+        let event = tokio::select! {
+            msg = client.next() => ActorEvent::Push(msg),
+            cmd = rx.recv() => ActorEvent::Cmd(cmd),
+        };
+
+        match event {
+            ActorEvent::Push(msg_res) => {
+                handle_push_message(msg_res, &auth, &session_id, &mut members).await;
+            }
+            ActorEvent::Cmd(Some(Command::SetKeepAlive(kind))) => {
+                let _ = client.change_keep_alive_type(kind).await;
+            }
+            ActorEvent::Cmd(Some(Command::GetMembers { to })) => {
+                let _ = to.send(members.clone());
+            }
+            ActorEvent::Cmd(Some(Command::Stop { to })) => {
+                let _ = to.send(client);
+                return;
+            }
+            ActorEvent::Cmd(None) => return,
+        }
+    }
+}
+
 impl PsnClient<Connected> {
     async fn send_join_request(&self, session_id: &str, mute: bool) -> Result<Response> {
         Ok(self
             .auth
-            .post(&build_member_party_session_url(&session_id))
+            .post(&build_member_party_session_url(session_id))
             .await?
             .json(&build_session_post(build_data4(mute)))
             .send()
@@ -178,24 +251,19 @@ impl PsnClient<Connected> {
     }
 
     pub async fn join_party(self, session_id: String) -> Result<PsnClient<PartyConnected>> {
-        {
-            self.state
-                .client
-                .lock()
-                .await
-                .change_keep_alive_type(KeepAliveType::VoiceChat)
-                .await?;
-        }
+        self.state
+            .client
+            .change_keep_alive_type(KeepAliveType::VoiceChat)
+            .await?;
+
         let result = self
             .send_join_request(&session_id, false)
             .await?
             .error_for_status();
 
-        if let Some(err) = result.err() {
+        if let Err(err) = result {
             self.state
                 .client
-                .lock()
-                .await
                 .change_keep_alive_type(KeepAliveType::Idle)
                 .await?;
             return Err(err.into());
@@ -203,64 +271,30 @@ impl PsnClient<Connected> {
 
         let members = self.get_party(&session_id).await?.members;
         ensure!(
-            members.iter().all(|(_, m)| m.is_known()),
+            members.values().all(|m| m.is_known()),
             "Error during joining party: at least one of the member is anonymous, can't connect"
         );
-        for (_, member) in &members {
-            if let Known {
-                account_id,
-                online_id: _,
-                platform: _,
-            } = member
-            {
+        for member in members.values() {
+            if let Known { account_id, .. } = member {
                 send_custom_data3(&self.auth, &session_id, account_id).await?;
             }
         }
 
-        let members_arc = Arc::new(Mutex::new(members));
-        let members_handler = members_arc.clone();
-        let client_handler = self.state.client.clone();
-        let session_id_handler = session_id.clone();
-        let auth_handler = self.auth.clone();
-
-        let handler = tokio::spawn(async move {
-            loop {
-                let mut lock = client_handler.lock().await;
-                let next_msg = lock.next().await;
-                drop(lock);
-                if let Ok(Push::Message(msg)) = next_msg {
-                    match msg.event {
-                        PushEvent::MembersCreated(data) => {
-                            let members: HashMap<_, _> = data
-                                .data
-                                .members
-                                .into_iter()
-                                .map(|m| (m.base.account_id.clone(), Member::from(m.base)))
-                                .collect();
-
-                            for (account_id, _) in &members {
-                                let _ = send_custom_data3(
-                                    &auth_handler,
-                                    &session_id_handler,
-                                    account_id,
-                                )
-                                .await;
-                            }
-                            members_handler.lock().await.extend(members);
-                        }
-                        _ => {}
-                    }
-                }
-            }
-        });
+        let (tx, rx) = mpsc::channel::<Command>(100);
+        let handler = tokio::spawn(run_party_actor(
+            self.state.client,
+            rx,
+            self.auth.clone(),
+            session_id.clone(),
+            members,
+        ));
 
         Ok(PsnClient {
             auth: self.auth,
             account_id: self.account_id,
             state: PartyConnected {
-                members: members_arc,
+                tx,
                 handler,
-                client: self.state.client,
                 session_id,
             },
         })
@@ -277,22 +311,35 @@ impl PsnClient<PartyConnected> {
             .await?)
     }
 
-    pub async fn leave_party(self) -> Result<PsnClient<Connected>> {
-        self.state.handler.abort();
+    pub async fn get_members(&self) -> Result<HashMap<String, Member>> {
+        let (tx, rx) = oneshot::channel();
         self.state
-            .client
-            .lock()
+            .tx
+            .send(Command::GetMembers { to: tx })
             .await
-            .change_keep_alive_type(KeepAliveType::Idle)
-            .await?;
+            .context("Party actor stopped")?;
+        Ok(rx.await?)
+    }
+
+    pub async fn leave_party(self) -> Result<PsnClient<Connected>> {
+        let (tx, rx) = oneshot::channel();
+        self.state
+            .tx
+            .send(Command::Stop { to: tx })
+            .await
+            .context("Party actor stopped")?;
+
+        let client = rx
+            .await
+            .context("Failed to retrieve PushClient from actor")?;
+
+        client.change_keep_alive_type(KeepAliveType::Idle).await?;
         self.send_leave_request().await?;
 
         Ok(PsnClient {
             auth: self.auth,
             account_id: self.account_id,
-            state: Connected {
-                client: self.state.client,
-            },
+            state: Connected { client },
         })
     }
 }

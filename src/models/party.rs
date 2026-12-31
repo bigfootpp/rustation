@@ -4,7 +4,7 @@ use crate::models::Platform;
 use crate::raw::member::MemberRaw;
 use crate::raw::party::{PartyRaw, PartyResponseRaw};
 
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub enum Member {
     Known {
         account_id: String,
