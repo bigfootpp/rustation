@@ -32,7 +32,6 @@ impl Platform {
         }
         base_name
     }
-
     pub fn from_name(name: &str) -> Self {
         match name {
             "MOBILE_APP" | "MOBILE_APP.PSAPP" => Self::PSAPP,
