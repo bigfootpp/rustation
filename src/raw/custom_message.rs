@@ -23,7 +23,7 @@ impl CustomMessageDecodedPayload {
     pub fn new(
         from_id: String,
         to_id: String,
-        to_platform_id: i64,
+        to_platform: Platform,
         message_type: PayloadType,
         sdp: String,
         global_seq_num: i64,
@@ -48,7 +48,7 @@ impl CustomMessageDecodedPayload {
             sdp_sequence_number: "1".to_string(),
             to: User {
                 account_id: to_id,
-                platform: i64::from(Platform::PSAPP.get_id()),
+                platform: to_platform.get_id(),
             },
             message_type,
             users: vec![from_user],
